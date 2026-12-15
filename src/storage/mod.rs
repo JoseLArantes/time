@@ -12,7 +12,9 @@ use crate::rules::{
 };
 
 /// Current database schema version.
-pub const LATEST_SCHEMA_VERSION: i64 = 1;
+pub const LATEST_SCHEMA_VERSION: i64 = 2;
+
+const SEED_CATALOG_TSV: &str = include_str!("seed_catalog.tsv");
 
 /// Persisted activity span record.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -172,7 +174,15 @@ impl Storage {
                 tx.commit()?;
             }
 
-            seed_defaults_if_empty(conn)?;
+            if current_version.unwrap_or(0) < 2 {
+                apply_seed_catalog(conn)?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO schema_migrations (version, applied_at)
+                     VALUES (2, strftime('%s', 'now'))",
+                    [],
+                )?;
+            }
+
             Ok(())
         })
     }
@@ -627,96 +637,124 @@ impl Storage {
     }
 }
 
-fn seed_defaults_if_empty(conn: &mut Connection) -> Result<(), StorageError> {
-    let count: i64 = conn.query_row("SELECT COUNT(*) FROM categories", [], |row| row.get(0))?;
-    if count > 0 {
-        return Ok(());
+fn apply_seed_catalog(conn: &mut Connection) -> Result<(), StorageError> {
+    enum Section {
+        None,
+        Categories,
+        Rules,
+        Privacy,
     }
 
     let tx = conn.transaction()?;
+    let mut section = Section::None;
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Development', 2, '#10B981')",
-        [],
-    )?;
-    let dev_id = tx.last_insert_rowid();
+    for raw_line in SEED_CATALOG_TSV.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line {
+            "[categories]" => {
+                section = Section::Categories;
+                continue;
+            }
+            "[rules]" => {
+                section = Section::Rules;
+                continue;
+            }
+            "[privacy]" => {
+                section = Section::Privacy;
+                continue;
+            }
+            _ => {}
+        }
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Design', 2, '#6366F1')",
-        [],
-    )?;
-    let design_id = tx.last_insert_rowid();
+        let cols: Vec<&str> = line.split('\t').collect();
+        match section {
+            Section::None => {}
+            Section::Categories => {
+                if cols.len() >= 3 {
+                    let name = cols[0];
+                    let score: i32 = cols[1].parse().map_err(|_| {
+                        StorageError::InvalidInput(format!("invalid seed score for {name}"))
+                    })?;
+                    let color = cols[2];
+                    tx.execute(
+                        "INSERT OR IGNORE INTO categories (name, productivity_score, color)
+                         VALUES (?1, ?2, ?3)",
+                        params![name, score, color],
+                    )?;
+                }
+            }
+            Section::Rules => {
+                if cols.len() >= 5 {
+                    let category_name = cols[0];
+                    let priority: i32 = cols[1].parse().map_err(|_| {
+                        StorageError::InvalidInput(format!(
+                            "invalid seed priority for {category_name}"
+                        ))
+                    })?;
+                    let match_field = cols[2];
+                    let match_type = cols[3];
+                    let pattern = cols[4];
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Communication', 0, '#3B82F6')",
-        [],
-    )?;
-    let comm_id = tx.last_insert_rowid();
+                    let cat_id: Option<i64> = tx
+                        .query_row(
+                            "SELECT id FROM categories WHERE name = ?1",
+                            params![category_name],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Browsing', 0, '#F59E0B')",
-        [],
-    )?;
-    let browsing_id = tx.last_insert_rowid();
+                    if let Some(category_id) = cat_id {
+                        let exists: Option<i64> = tx
+                            .query_row(
+                                "SELECT id FROM categorization_rules
+                                 WHERE match_field = ?1 AND match_type = ?2 AND pattern = ?3
+                                 LIMIT 1",
+                                params![match_field, match_type, pattern],
+                                |row| row.get(0),
+                            )
+                            .optional()?;
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Entertainment', -2, '#EF4444')",
-        [],
-    )?;
-    let entertainment_id = tx.last_insert_rowid();
+                        if exists.is_none() {
+                            tx.execute(
+                                "INSERT INTO categorization_rules
+                                 (category_id, priority, match_field, match_type, pattern)
+                                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                                params![category_id, priority, match_field, match_type, pattern],
+                            )?;
+                        }
+                    }
+                }
+            }
+            Section::Privacy => {
+                if cols.len() >= 4 {
+                    let action = cols[0];
+                    let match_field = cols[1];
+                    let match_type = cols[2];
+                    let pattern = cols[3];
 
-    tx.execute(
-        "INSERT INTO categories (name, productivity_score, color) VALUES ('Uncategorized', 0, '#6B7280')",
-        [],
-    )?;
+                    let exists: Option<i64> = tx
+                        .query_row(
+                            "SELECT id FROM privacy_rules
+                             WHERE action = ?1 AND match_field = ?2 AND match_type = ?3 AND pattern = ?4
+                             LIMIT 1",
+                            params![action, match_field, match_type, pattern],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
 
-    let starter_rules = [
-        (dev_id, 50, "bundle_id", "exact", "com.apple.Terminal"),
-        (dev_id, 50, "bundle_id", "exact", "com.googlecode.iterm2"),
-        (dev_id, 50, "bundle_id", "exact", "com.microsoft.VSCode"),
-        (dev_id, 50, "bundle_id", "exact", "com.apple.dt.Xcode"),
-        (dev_id, 50, "app_name", "contains", "Cursor"),
-        (design_id, 40, "app_name", "contains", "Figma"),
-        (comm_id, 30, "app_name", "contains", "Slack"),
-        (comm_id, 30, "bundle_id", "exact", "com.apple.MobileSMS"),
-        (browsing_id, 10, "bundle_id", "exact", "com.apple.Safari"),
-        (browsing_id, 10, "bundle_id", "exact", "com.google.Chrome"),
-        (
-            entertainment_id,
-            20,
-            "bundle_id",
-            "exact",
-            "com.spotify.client",
-        ),
-        (entertainment_id, 40, "window_title", "contains", "YouTube"),
-    ];
-
-    for (cat_id, priority, field, mtype, pattern) in starter_rules {
-        tx.execute(
-            "INSERT INTO categorization_rules (category_id, priority, match_field, match_type, pattern)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![cat_id, priority, field, mtype, pattern],
-        )?;
-    }
-
-    let privacy_rules = [
-        ("redact_title", "app_name", "contains", "1Password"),
-        (
-            "redact_title",
-            "bundle_id",
-            "exact",
-            "com.apple.keychainaccess",
-        ),
-        ("ignore", "window_title", "contains", "Private Browsing"),
-        ("ignore", "window_title", "contains", "Incognito"),
-    ];
-
-    for (action, field, mtype, pattern) in privacy_rules {
-        tx.execute(
-            "INSERT INTO privacy_rules (action, match_field, match_type, pattern)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![action, field, mtype, pattern],
-        )?;
+                    if exists.is_none() {
+                        tx.execute(
+                            "INSERT INTO privacy_rules (action, match_field, match_type, pattern)
+                             VALUES (?1, ?2, ?3, ?4)",
+                            params![action, match_field, match_type, pattern],
+                        )?;
+                    }
+                }
+            }
+        }
     }
 
     tx.commit()?;
@@ -784,5 +822,31 @@ mod tests {
         assert_eq!(spans.len(), 1);
         assert_eq!(spans[0].start_ts, 1000);
         assert_eq!(spans[0].end_ts, 1015);
+    }
+
+    #[test]
+    fn seed_catalog_loads_all_categories_and_is_idempotent() {
+        let storage = Storage::open_in_memory().expect("in-memory");
+        let cats = storage.list_categories().expect("categories");
+        let rules = storage.list_categorization_rules().expect("rules");
+        let priv_rules = storage.list_privacy_rules().expect("privacy");
+
+        assert_eq!(cats.len(), 16);
+        assert!(rules.len() >= 150);
+        assert!(priv_rules.len() >= 6);
+
+        // Re-applying seed catalog should not duplicate categories or rules
+        storage
+            .with_conn(apply_seed_catalog)
+            .expect("idempotent re-seed");
+        assert_eq!(storage.list_categories().expect("cats").len(), 16);
+        assert_eq!(
+            storage.list_categorization_rules().expect("rules").len(),
+            rules.len()
+        );
+        assert_eq!(
+            storage.list_privacy_rules().expect("privacy").len(),
+            priv_rules.len()
+        );
     }
 }

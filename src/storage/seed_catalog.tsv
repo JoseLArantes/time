@@ -1,0 +1,287 @@
+# Seed Catalog v1 — Canonical Categories, macOS Apps, Web Hints & Privacy Rules
+# Embedded via include_str! (~6 KB). Tab-separated: zero runtime parser overhead.
+
+[categories]
+Software Development	2	#10B981
+Design & Graphics	2	#6366F1
+Video & Audio Production	2	#EC4899
+Documents & Office	1	#38BDF8
+Notes & Knowledge	1	#A78BFA
+Tasks & Planning	1	#22C55E
+AI & Assistants	1	#E8B86D
+Email & Calendar	0	#60A5FA
+Communication & Chat	0	#3B82F6
+Meetings & Calls	0	#818CF8
+Browsers & Web	0	#F59E0B
+System & Utilities	0	#94A3B8
+Media & Entertainment	-1	#FB7185
+Games	-2	#EF4444
+Social & Community	-2	#F43F5E
+Uncategorized	0	#6B7280
+
+[rules]
+# --- Priority 70: High-leverage browser / window-title rules ---
+Software Development	70	window_title	contains	GitHub
+Software Development	70	window_title	contains	GitLab
+Software Development	70	window_title	contains	Bitbucket
+Software Development	70	window_title	contains	Stack Overflow
+Software Development	70	window_title	contains	MDN Web Docs
+Software Development	70	window_title	contains	docs.rs
+Software Development	70	window_title	contains	localhost
+Software Development	70	window_title	contains	127.0.0.1
+Software Development	70	window_title	contains	AWS Management Console
+Software Development	70	window_title	contains	Google Cloud
+Software Development	70	window_title	contains	Microsoft Azure
+Software Development	70	window_title	contains	Vercel
+Software Development	70	window_title	contains	Cloudflare
+Software Development	70	window_title	contains	Grafana
+Software Development	70	window_title	contains	Sentry
+Software Development	70	window_title	contains	Datadog
+Tasks & Planning	70	window_title	contains	Jira
+Tasks & Planning	70	window_title	contains	Linear
+Tasks & Planning	70	window_title	contains	Trello
+Tasks & Planning	70	window_title	contains	Asana
+Notes & Knowledge	70	window_title	contains	Confluence
+Notes & Knowledge	70	window_title	contains	Notion
+Notes & Knowledge	70	window_title	contains	Wikipedia
+Design & Graphics	70	window_title	contains	Figma
+Design & Graphics	70	window_title	contains	Canva
+Design & Graphics	70	window_title	contains	Miro
+Documents & Office	70	window_title	contains	Google Docs
+Documents & Office	70	window_title	contains	Google Sheets
+Documents & Office	70	window_title	contains	Google Slides
+Email & Calendar	70	window_title	contains	Gmail
+Email & Calendar	70	window_title	contains	Google Calendar
+AI & Assistants	70	window_title	contains	ChatGPT
+AI & Assistants	70	window_title	contains	Claude
+AI & Assistants	70	window_title	contains	Gemini
+AI & Assistants	70	window_title	contains	Perplexity
+Meetings & Calls	70	window_title	contains	Google Meet
+Meetings & Calls	70	window_title	contains	Zoom Meeting
+Media & Entertainment	70	window_title	contains	YouTube
+Media & Entertainment	70	window_title	contains	Netflix
+Media & Entertainment	70	window_title	contains	Twitch
+Social & Community	70	window_title	contains	Reddit
+Social & Community	70	window_title	contains	LinkedIn
+Social & Community	70	window_title	contains	Hacker News
+Social & Community	70	window_title	regex	(?i)\b(x\.com|twitter)\b
+
+# --- Priority 60: macOS bundle_id exact matches (Tier 1 & key Tier 2) ---
+# Software Development
+Software Development	60	bundle_id	exact	com.microsoft.VSCode
+Software Development	60	bundle_id	exact	com.vscodium
+Software Development	60	bundle_id	exact	com.todesktop.230313mzl4w4u92
+Software Development	60	bundle_id	exact	com.apple.dt.Xcode
+Software Development	60	bundle_id	exact	com.jetbrains.intellij
+Software Development	60	bundle_id	exact	com.jetbrains.WebStorm
+Software Development	60	bundle_id	exact	com.jetbrains.pycharm
+Software Development	60	bundle_id	exact	com.jetbrains.goland
+Software Development	60	bundle_id	exact	com.jetbrains.rider
+Software Development	60	bundle_id	exact	com.apple.Terminal
+Software Development	60	bundle_id	exact	com.googlecode.iterm2
+Software Development	60	bundle_id	exact	net.kovidgoyal.kitty
+Software Development	60	bundle_id	exact	org.alacritty
+Software Development	60	bundle_id	exact	com.mitchellh.ghostty
+Software Development	60	bundle_id	exact	dev.warp.Warp-Stable
+Software Development	60	bundle_id	exact	dev.zed.Zed
+Software Development	60	bundle_id	exact	com.sublimetext.4
+Software Development	60	bundle_id	exact	com.docker.docker
+Software Development	60	bundle_id	exact	com.postmanlabs.mac
+Software Development	60	bundle_id	exact	org.jkiss.dbeaver.core.product
+Software Development	60	bundle_id	exact	com.tinyapp.TablePlus
+Software Development	60	bundle_id	exact	com.github.GitHubClient
+
+# Design & Graphics
+Design & Graphics	60	bundle_id	exact	com.figma.Desktop
+Design & Graphics	60	bundle_id	exact	com.bohemiancoding.sketch3
+Design & Graphics	60	bundle_id	exact	com.adobe.Photoshop
+Design & Graphics	60	bundle_id	exact	com.adobe.illustrator
+Design & Graphics	60	bundle_id	exact	org.blenderfoundation.blender
+Design & Graphics	60	bundle_id	exact	org.gimp.gimp-2.10
+Design & Graphics	60	bundle_id	exact	org.inkscape.Inkscape
+
+# Video & Audio Production
+Video & Audio Production	60	bundle_id	exact	com.apple.FinalCut
+Video & Audio Production	60	bundle_id	exact	com.adobe.PremierePro
+Video & Audio Production	60	bundle_id	exact	com.blackmagic-design.DaVinciResolve
+Video & Audio Production	60	bundle_id	exact	com.obsproject.obs-studio
+Video & Audio Production	60	bundle_id	exact	org.audacityteam.audacity
+Video & Audio Production	60	bundle_id	exact	com.apple.logic10
+Video & Audio Production	60	bundle_id	exact	com.apple.garageband10
+
+# Documents & Office
+Documents & Office	60	bundle_id	exact	com.microsoft.Word
+Documents & Office	60	bundle_id	exact	com.microsoft.Excel
+Documents & Office	60	bundle_id	exact	com.microsoft.Powerpoint
+Documents & Office	60	bundle_id	exact	com.apple.iWork.Pages
+Documents & Office	60	bundle_id	exact	com.apple.iWork.Numbers
+Documents & Office	60	bundle_id	exact	com.apple.iWork.Keynote
+Documents & Office	60	bundle_id	exact	com.apple.Preview
+Documents & Office	60	bundle_id	exact	org.libreoffice.script
+
+# Notes & Knowledge
+Notes & Knowledge	60	bundle_id	exact	com.apple.Notes
+Notes & Knowledge	60	bundle_id	exact	notion.id
+Notes & Knowledge	60	bundle_id	exact	md.obsidian
+Notes & Knowledge	60	bundle_id	exact	com.microsoft.onenote.mac
+Notes & Knowledge	60	bundle_id	exact	net.cozic.joplin-desktop
+Notes & Knowledge	60	bundle_id	exact	net.shinyfrog.bear
+
+# Tasks & Planning
+Tasks & Planning	60	bundle_id	exact	com.apple.reminders
+Tasks & Planning	60	bundle_id	exact	com.culturedcode.ThingsMac
+Tasks & Planning	60	bundle_id	exact	com.microsoft.to-do-mac
+Tasks & Planning	60	bundle_id	exact	com.todoist.mac.Todoist
+Tasks & Planning	60	bundle_id	exact	com.linear
+
+# Email & Calendar
+Email & Calendar	60	bundle_id	exact	com.apple.mail
+Email & Calendar	60	bundle_id	exact	com.apple.iCal
+Email & Calendar	60	bundle_id	exact	com.microsoft.Outlook
+Email & Calendar	60	bundle_id	exact	org.mozilla.thunderbird
+Email & Calendar	60	bundle_id	exact	com.flexibits.fantastical2.mac
+
+# Communication & Chat
+Communication & Chat	60	bundle_id	exact	com.apple.MobileSMS
+Communication & Chat	60	bundle_id	exact	com.tinyspeck.slackmacgap
+Communication & Chat	60	bundle_id	exact	com.microsoft.teams2
+Communication & Chat	60	bundle_id	exact	com.hnc.Discord
+Communication & Chat	60	bundle_id	exact	net.whatsapp.WhatsApp
+Communication & Chat	60	bundle_id	exact	ru.keepcoder.Telegram
+Communication & Chat	60	bundle_id	exact	org.whispersystems.signal-desktop
+
+# Meetings & Calls
+Meetings & Calls	60	bundle_id	exact	us.zoom.xos
+Meetings & Calls	60	bundle_id	exact	com.apple.FaceTime
+
+# Browsers & Web
+Browsers & Web	60	bundle_id	exact	com.apple.Safari
+Browsers & Web	60	bundle_id	exact	com.google.Chrome
+Browsers & Web	60	bundle_id	exact	com.microsoft.edgemac
+Browsers & Web	60	bundle_id	exact	org.mozilla.firefox
+Browsers & Web	60	bundle_id	exact	com.brave.Browser
+Browsers & Web	60	bundle_id	exact	app.zen-browser.zen
+Browsers & Web	60	bundle_id	exact	company.thebrowser.Browser
+
+# Media & Entertainment
+Media & Entertainment	60	bundle_id	exact	com.spotify.client
+Media & Entertainment	60	bundle_id	exact	com.apple.Music
+Media & Entertainment	60	bundle_id	exact	com.apple.QuickTimePlayerX
+Media & Entertainment	60	bundle_id	exact	com.colliderli.iina
+Media & Entertainment	60	bundle_id	exact	org.videolan.vlc
+Media & Entertainment	60	bundle_id	exact	com.apple.TV
+Media & Entertainment	60	bundle_id	exact	com.apple.podcasts
+
+# Games
+Games	60	bundle_id	exact	com.valvesoftware.steam
+
+# System & Utilities
+System & Utilities	60	bundle_id	exact	com.apple.finder
+System & Utilities	60	bundle_id	exact	com.apple.systempreferences
+System & Utilities	60	bundle_id	exact	com.apple.ActivityMonitor
+System & Utilities	60	bundle_id	exact	com.raycast.macos
+System & Utilities	60	bundle_id	exact	com.runningwithcrayons.Alfred
+System & Utilities	60	bundle_id	exact	com.1password.1password
+System & Utilities	60	bundle_id	exact	org.keepassxc.keepassxc
+System & Utilities	60	bundle_id	exact	com.bitwarden.desktop
+System & Utilities	60	bundle_id	exact	com.apple.keychainaccess
+System & Utilities	60	bundle_id	exact	com.time.tracker.app
+
+# AI & Assistants
+AI & Assistants	60	bundle_id	exact	com.openai.chat
+AI & Assistants	60	bundle_id	exact	com.anthropic.claudefordesktop
+
+# --- Priority 45: app_name fallbacks for Tier 1 & Tier 2 macOS apps ---
+Software Development	45	app_name	contains	Cursor
+Software Development	45	app_name	contains	Antigravity
+Software Development	45	app_name	contains	Visual Studio Code
+Software Development	45	app_name	contains	VSCodium
+Software Development	45	app_name	contains	IntelliJ
+Software Development	45	app_name	contains	WebStorm
+Software Development	45	app_name	contains	PyCharm
+Software Development	45	app_name	contains	GoLand
+Software Development	45	app_name	contains	Neovim
+Software Development	45	app_name	contains	Emacs
+Software Development	45	app_name	contains	iTerm
+Software Development	45	app_name	contains	WezTerm
+Software Development	45	app_name	contains	Ghostty
+Software Development	45	app_name	contains	Alacritty
+Software Development	45	app_name	contains	Docker
+Software Development	45	app_name	contains	Postman
+Software Development	45	app_name	contains	Insomnia
+Software Development	45	app_name	contains	Bruno
+Software Development	45	app_name	contains	DBeaver
+Software Development	45	app_name	contains	TablePlus
+Software Development	45	app_name	contains	Android Studio
+Software Development	45	app_name	contains	Godot
+Software Development	45	app_name	contains	Unity
+Design & Graphics	45	app_name	contains	Figma
+Design & Graphics	45	app_name	contains	Sketch
+Design & Graphics	45	app_name	contains	Photoshop
+Design & Graphics	45	app_name	contains	Illustrator
+Design & Graphics	45	app_name	contains	InDesign
+Design & Graphics	45	app_name	contains	Lightroom
+Design & Graphics	45	app_name	contains	Affinity
+Design & Graphics	45	app_name	contains	Blender
+Design & Graphics	45	app_name	contains	Krita
+Design & Graphics	45	app_name	contains	Spline
+Design & Graphics	45	app_name	contains	Framer
+Video & Audio Production	45	app_name	contains	Final Cut
+Video & Audio Production	45	app_name	contains	Premiere
+Video & Audio Production	45	app_name	contains	DaVinci
+Video & Audio Production	45	app_name	contains	OBS
+Video & Audio Production	45	app_name	contains	Audacity
+Video & Audio Production	45	app_name	contains	Logic Pro
+Video & Audio Production	45	app_name	contains	Ableton
+Video & Audio Production	45	app_name	contains	Reaper
+Video & Audio Production	45	app_name	contains	HandBrake
+Documents & Office	45	app_name	contains	PDF Expert
+Documents & Office	45	app_name	contains	Acrobat
+Notes & Knowledge	45	app_name	contains	Obsidian
+Notes & Knowledge	45	app_name	contains	Notion
+Notes & Knowledge	45	app_name	contains	Logseq
+Notes & Knowledge	45	app_name	contains	Evernote
+Notes & Knowledge	45	app_name	contains	Zotero
+Tasks & Planning	45	app_name	contains	Things
+Tasks & Planning	45	app_name	contains	Todoist
+Tasks & Planning	45	app_name	contains	TickTick
+Tasks & Planning	45	app_name	contains	OmniFocus
+Tasks & Planning	45	app_name	contains	Linear
+Email & Calendar	45	app_name	contains	Fantastical
+Email & Calendar	45	app_name	contains	Spark
+Communication & Chat	45	app_name	contains	Slack
+Communication & Chat	45	app_name	contains	Discord
+Communication & Chat	45	app_name	contains	WhatsApp
+Communication & Chat	45	app_name	contains	Telegram
+Communication & Chat	45	app_name	contains	Signal
+Browsers & Web	45	app_name	contains	Safari
+Browsers & Web	45	app_name	contains	Chrome
+Browsers & Web	45	app_name	contains	Firefox
+Browsers & Web	45	app_name	contains	Brave
+Browsers & Web	45	app_name	contains	Dia
+Browsers & Web	45	app_name	contains	Vivaldi
+Browsers & Web	45	app_name	contains	Zen
+Media & Entertainment	45	app_name	contains	Spotify
+Media & Entertainment	45	app_name	contains	mpv
+Media & Entertainment	45	app_name	contains	IINA
+Media & Entertainment	45	app_name	contains	VLC
+Media & Entertainment	45	app_name	contains	Plex
+System & Utilities	45	app_name	contains	Raycast
+System & Utilities	45	app_name	contains	CleanShot
+System & Utilities	45	app_name	contains	1Password
+System & Utilities	45	app_name	contains	Bitwarden
+System & Utilities	45	app_name	contains	Parallels
+AI & Assistants	45	app_name	contains	ChatGPT
+AI & Assistants	45	app_name	contains	Claude
+AI & Assistants	45	app_name	contains	LM Studio
+AI & Assistants	45	app_name	contains	Ollama
+AI & Assistants	45	app_name	contains	Perplexity
+
+[privacy]
+redact_title	app_name	contains	1Password
+redact_title	app_name	contains	KeePassXC
+redact_title	app_name	contains	Bitwarden
+redact_title	bundle_id	exact	com.apple.keychainaccess
+ignore	window_title	contains	Private Browsing
+ignore	window_title	contains	Incognito
+ignore	window_title	contains	InPrivate
