@@ -2,7 +2,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::collector::ActivitySample;
-use crate::error::StorageError;
+use crate::error::RuleError;
 
 /// Activity category with a RescueTime-style productivity score (`-2` to `+2`).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -41,15 +41,13 @@ impl MatchField {
         }
     }
 
-    pub fn parse(s: &str) -> Result<Self, StorageError> {
+    pub fn parse(s: &str) -> Result<Self, RuleError> {
         match s {
             "bundle_id" => Ok(MatchField::BundleId),
             "app_name" => Ok(MatchField::AppName),
             "window_title" => Ok(MatchField::WindowTitle),
             "domain" => Ok(MatchField::Domain),
-            other => Err(StorageError::InvalidInput(format!(
-                "invalid match_field: {other}"
-            ))),
+            other => Err(RuleError::Invalid(format!("invalid match_field: {other}"))),
         }
     }
 }
@@ -72,14 +70,12 @@ impl MatchType {
         }
     }
 
-    pub fn parse(s: &str) -> Result<Self, StorageError> {
+    pub fn parse(s: &str) -> Result<Self, RuleError> {
         match s {
             "exact" => Ok(MatchType::Exact),
             "contains" => Ok(MatchType::Contains),
             "regex" => Ok(MatchType::Regex),
-            other => Err(StorageError::InvalidInput(format!(
-                "invalid match_type: {other}"
-            ))),
+            other => Err(RuleError::Invalid(format!("invalid match_type: {other}"))),
         }
     }
 }
@@ -121,11 +117,11 @@ impl PrivacyAction {
         }
     }
 
-    pub fn parse(s: &str) -> Result<Self, StorageError> {
+    pub fn parse(s: &str) -> Result<Self, RuleError> {
         match s {
             "ignore" => Ok(PrivacyAction::Ignore),
             "redact_title" => Ok(PrivacyAction::RedactTitle),
-            other => Err(StorageError::InvalidInput(format!(
+            other => Err(RuleError::Invalid(format!(
                 "invalid privacy action: {other}"
             ))),
         }
@@ -168,26 +164,24 @@ pub enum PrivacyOutcome {
 }
 
 /// Validates that a productivity score is within `[-2, 2]`.
-pub fn validate_productivity_score(score: i32) -> Result<(), StorageError> {
+pub fn validate_productivity_score(score: i32) -> Result<(), RuleError> {
     if (-2..=2).contains(&score) {
         Ok(())
     } else {
-        Err(StorageError::InvalidInput(
+        Err(RuleError::Invalid(
             "productivity_score must be between -2 and 2".to_string(),
         ))
     }
 }
 
 /// Validates that a regex pattern compiles when `match_type` is `Regex`.
-pub fn validate_pattern(match_type: &MatchType, pattern: &str) -> Result<(), StorageError> {
+pub fn validate_pattern(match_type: &MatchType, pattern: &str) -> Result<(), RuleError> {
     if pattern.trim().is_empty() {
-        return Err(StorageError::InvalidInput(
-            "pattern must not be empty".to_string(),
-        ));
+        return Err(RuleError::Invalid("pattern must not be empty".to_string()));
     }
     if *match_type == MatchType::Regex {
         Regex::new(pattern)
-            .map_err(|e| StorageError::InvalidInput(format!("invalid regex pattern: {e}")))?;
+            .map_err(|e| RuleError::Invalid(format!("invalid regex pattern: {e}")))?;
     }
     Ok(())
 }
@@ -429,5 +423,12 @@ mod tests {
         let fallback = categorize_span(None, "Notes", Some("Shopping"), None, &rules, &categories);
         assert_eq!(fallback.category_name, "Uncategorized");
         assert_eq!(fallback.productivity_score, 0);
+    }
+
+    #[test]
+    fn rule_validation_returns_rule_error() {
+        assert!(validate_productivity_score(3).is_err());
+        assert!(validate_pattern(&MatchType::Regex, "[unclosed").is_err());
+        assert!(MatchField::parse("unknown").is_err());
     }
 }

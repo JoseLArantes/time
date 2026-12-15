@@ -30,20 +30,29 @@ A single Cargo binary crate keeps builds fast and deployment simple in Release 1
 src/
 ├── main.rs            # CLI entrypoint and daemon bootstrap
 ├── lib.rs             # Library root
-├── error.rs           # Structured thiserror domain/API errors
-├── cli/               # Subcommands: daemon, start, stop, status, doctor, export
-├── config/            # Config loading, defaults, 0700/0600 paths, token management
+├── error.rs           # Structured thiserror domain/rule/storage/API errors
+├── analytics/         # Compiled rule matching, summary/timeline aggregation, CSV export
+├── cli/               # Thin clap CLI adapter (status, doctor, export, daemon/start/stop dispatch)
 ├── collector/
 │   ├── mod.rs         # PlatformWatcher trait & OS-agnostic ActivitySample
 │   └── macos.rs       # CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
-├── pipeline/          # Idle/lock filter, privacy redactor, interval merger
+├── config/            # Config loading, defaults, 0700/0600 paths, token management
+├── daemon/            # Foreground daemon orchestration, local probe, macOS launchd supervision
+├── pipeline/          # Idle/lock filter, privacy redactor, interval merger, SampleOutcome
 ├── storage/
-│   ├── mod.rs         # SQLite WAL, v1–v3 migrations, span/category/rule/manual_entry CRUD
+│   ├── mod.rs         # Storage facade + write-invalidated privacy rule cache
+│   ├── migrations.rs  # SQLite WAL setup & v1–v3 migrations
+│   ├── seed.rs        # Embedded 16-category macOS seed catalog loader
+│   ├── spans.rs       # ActivitySpan persistence & range queries
+│   ├── rules.rs       # Category, categorization rule, & privacy rule CRUD
+│   ├── manual_entries.rs # Manual timer & entry state transitions
 │   └── seed_catalog.tsv # Embedded 16-category macOS seed catalog (include_str!)
 ├── rules/             # Category & productivity rule matching + pre-persistence privacy
-└── api/               # Axum router, bearer auth middleware, CORS, v1 handlers
+└── api/               # Axum router, bearer auth middleware, CORS, thin v1 handlers
 
-macos/Sources/TimeApp/ # Native SwiftUI + AppKit menu bar app & Control Plane
+macos/Sources/TimeCore/ # Pure Swift domain models, ReportEngine, SpanQueryFilter, DaemonClient seam
+macos/Sources/TimeApp/  # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
+macos/Tests/TimeCoreTests/ # XCTest unit suite for TimeCore
 scripts/build-macos-app.sh # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
 ```
 

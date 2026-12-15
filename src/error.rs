@@ -37,6 +37,13 @@ pub enum CollectorError {
     PlatformFailure(String),
 }
 
+/// Errors arising from rule parsing and validation.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum RuleError {
+    #[error("{0}")]
+    Invalid(String),
+}
+
 /// Errors arising from SQLite storage operations.
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -57,6 +64,12 @@ pub enum StorageError {
 
     #[error("configuration/file permission error: {0}")]
     Config(#[from] ConfigError),
+}
+
+impl From<RuleError> for StorageError {
+    fn from(err: RuleError) -> Self {
+        StorageError::InvalidInput(err.to_string())
+    }
 }
 
 /// Errors returned by HTTP API handlers.
