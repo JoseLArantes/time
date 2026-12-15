@@ -33,13 +33,41 @@ fn test_app() -> (axum::Router, Storage, String) {
 }
 
 async fn body_json(resp: axum::response::Response) -> Value {
-    let bytes = resp
-        .into_body()
+    let bytes = body_bytes(resp).await;
+    serde_json::from_slice(&bytes).expect("json body")
+}
+
+async fn body_bytes(resp: axum::response::Response) -> Vec<u8> {
+    resp.into_body()
         .collect()
         .await
         .expect("collect body")
-        .to_bytes();
-    serde_json::from_slice(&bytes).expect("json body")
+        .to_bytes()
+        .to_vec()
+}
+
+async fn send(
+    app: &axum::Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> axum::response::Response {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let body = match body {
+        Some(value) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(value.to_string())
+        }
+        None => Body::empty(),
+    };
+    app.clone()
+        .oneshot(builder.body(body).expect("request"))
+        .await
+        .expect("response")
 }
 
 #[tokio::test]

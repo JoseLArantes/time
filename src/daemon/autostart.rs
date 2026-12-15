@@ -2,7 +2,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use anyhow::{bail, Context, Result};
+#[cfg(not(windows))]
+use anyhow::bail;
+use anyhow::{Context, Result};
 
 use crate::config::AppPaths;
 
@@ -331,8 +333,10 @@ mod tests {
             raw.push((n >> 8) as u8);
         }
         let units: Vec<u16> = raw
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         String::from_utf16(&units).expect("utf16 script")
     }
