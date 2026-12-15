@@ -24,8 +24,107 @@ env:
   MACOSX_DEPLOYMENT_TARGET: "13.0"
 
 jobs:
+  changes:
+    name: Detect changed platforms
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.filter.outputs.rust }}
+      swift: ${{ steps.filter.outputs.swift }}
+      has_tests: ${{ steps.filter.outputs.has_tests }}
+      test_os: ${{ steps.filter.outputs.test_os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          rust=false
+          swift=false
+          macos=false
+          linux=false
+          windows=false
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            rust=true; swift=true; macos=true; linux=true; windows=true
+          else
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              base="$PR_BASE"
+              head="$PR_HEAD"
+            else
+              base="$PUSH_BEFORE"
+              head="$PUSH_AFTER"
+            fi
+
+            if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
+              rust=true; swift=true; macos=true; linux=true; windows=true
+            else
+              mapfile -t changed < <(git diff --name-only "$base" "$head")
+              for file in "${changed[@]}"; do
+                case "$file" in
+                  apps/macos/*)
+                    swift=true; macos=true
+                    ;;
+                  scripts/build-macos-app.sh|assets/*)
+                    macos=true
+                    ;;
+                  src/collector/macos.rs)
+                    rust=true; macos=true
+                    ;;
+                  apps/linux/*|src/collector/linux.rs)
+                    rust=true; linux=true
+                    ;;
+                  apps/windows/*|src/collector/windows.rs|src/collector/win_identity.rs)
+                    rust=true; windows=true
+                    ;;
+                  Cargo.toml|Cargo.lock|tests/*|src/*|scripts/package-release.sh)
+                    rust=true; macos=true; linux=true; windows=true
+                    ;;
+                  .github/workflows/ci.yml)
+                    rust=true; swift=true; macos=true; linux=true; windows=true
+                    ;;
+                esac
+              done
+            fi
+          fi
+
+          runners=()
+          [[ "$linux" == "true" ]] && runners+=('"ubuntu-latest"')
+          [[ "$macos" == "true" ]] && runners+=('"macos-latest"')
+          [[ "$windows" == "true" ]] && runners+=('"windows-latest"')
+
+          if [[ ${#runners[@]} -gt 0 ]]; then
+            has_tests=true
+            test_os="[$(IFS=,; echo "${runners[*]}")]"
+          else
+            has_tests=false
+            test_os="[]"
+          fi
+
+          {
+            echo "rust=$rust"
+            echo "swift=$swift"
+            echo "has_tests=$has_tests"
+            echo "test_os=$test_os"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Detected -> rust=$rust swift=$swift has_tests=$has_tests test_os=$test_os"
+
   lint:
     name: Format
+    needs: [changes]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,30 +137,43 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }})
+    needs: [changes]
+    if: needs.changes.outputs.has_tests == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJson(needs.changes.outputs.test_os) }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        if: needs.changes.outputs.rust == 'true'
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.rust == 'true'
       - name: Clippy
+        if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --all-targets --locked -- -D warnings
       - name: Test
+        if: needs.changes.outputs.rust == 'true'
         run: cargo test --locked
       - name: Swift tests
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.changes.outputs.swift == 'true'
         run: swift test --package-path apps/macos
 
   release-please:
     name: Release Please
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [lint, test]
+    if: >-
+      always() &&
+      needs.lint.result != 'failure' &&
+      needs.lint.result != 'cancelled' &&
+      needs.test.result != 'failure' &&
+      needs.test.result != 'cancelled' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -90,8 +202,16 @@ jobs:
 
   package:
     name: Package (${{ matrix.target }})
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [lint, test]
+    needs: [lint, test, release-please]
+    if: >-
+      always() &&
+      needs.lint.result != 'failure' &&
+      needs.lint.result != 'cancelled' &&
+      needs.test.result != 'failure' &&
+      needs.test.result != 'cancelled' &&
+      needs.release-please.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
