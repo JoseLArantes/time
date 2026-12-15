@@ -61,18 +61,21 @@ fn stop_daemon_handles_missing_invalid_and_stale_pid_files() {
     let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
     paths.ensure_dirs().expect("dirs");
 
-    stop_daemon(&paths, false).expect("missing pid");
+    stop_daemon_with_terminate(&paths, false, |_| Ok(false)).expect("missing pid");
 
     fs::write(&paths.pid_path, "garbage\n").expect("write bad pid");
-    assert!(stop_daemon(&paths, false).is_err());
+    assert!(stop_daemon_with_terminate(&paths, false, |_| Ok(false)).is_err());
     fs::remove_file(&paths.pid_path).expect("cleanup");
 
-    #[cfg(unix)]
-    {
-        fs::write(&paths.pid_path, format!("{}\n", u32::MAX)).expect("write stale pid");
-        stop_daemon(&paths, false).expect("stale pid");
-        assert!(!paths.pid_path.exists());
-    }
+    fs::write(&paths.pid_path, format!("{}\n", u32::MAX)).expect("write stale pid");
+    let mut terminated = None;
+    stop_daemon_with_terminate(&paths, false, |pid| {
+        terminated = Some(pid);
+        Ok(false)
+    })
+    .expect("stale pid");
+    assert_eq!(terminated, Some(u32::MAX));
+    assert!(!paths.pid_path.exists());
 }
 
 #[tokio::test]

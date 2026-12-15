@@ -215,6 +215,17 @@ where
 
 /// Stops the running background daemon (or disables/removes the OS autostart service).
 pub fn stop_daemon(paths: &AppPaths, uninstall_autostart_flag: bool) -> Result<()> {
+    stop_daemon_with_terminate(paths, uninstall_autostart_flag, autostart::terminate_pid)
+}
+
+fn stop_daemon_with_terminate<F>(
+    paths: &AppPaths,
+    uninstall_autostart_flag: bool,
+    mut terminate: F,
+) -> Result<()>
+where
+    F: FnMut(u32) -> Result<bool>,
+{
     if uninstall_autostart_flag {
         autostart::uninstall_autostart(paths)?;
         println!("Uninstalled {} autostart service", autostart_label());
@@ -226,7 +237,7 @@ pub fn stop_daemon(paths: &AppPaths, uninstall_autostart_flag: bool) -> Result<(
         return Ok(());
     };
 
-    if autostart::terminate_pid(pid)? {
+    if terminate(pid)? {
         let _ = fs::remove_file(&paths.pid_path);
         println!("Stopped Time daemon (PID {pid})");
     } else {

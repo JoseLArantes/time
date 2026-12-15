@@ -43,7 +43,7 @@ src/
 ├── config/            # Cross-platform config, defaults, 0700/0600 paths, token management
 ├── daemon/
 │   ├── mod.rs         # Foreground daemon orchestration & local HTTP probe
-│   └── autostart.rs   # launchd, systemd, and a hidden Windows Startup command
+│   └── autostart/     # launchd, systemd, and a hidden Windows Startup command
 ├── pipeline/          # Idle/lock filter, privacy redactor, interval merger, SampleOutcome
 ├── storage/
 │   ├── mod.rs         # Storage facade + write-invalidated privacy rule cache
@@ -161,7 +161,7 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 
 ### Automated Verification
 
-- **Rust (`cargo test`)**: library tests across `analytics`, `collector` (including the OS-independent Windows identity helpers), `daemon`, `pipeline`, `rules`, and `storage`, plus Axum integration tests in `tests/api_integration.rs`. The Windows job also calls `WindowsWatcher::sample()` once and only asserts that it does not panic.
+- **Rust (`cargo test`)**: unit suites live in sibling `tests.rs` modules (`analytics`, `config`, `pipeline`, `rules`, `storage`, `daemon`, `cli`). API coverage is split across `tests/api_auth_cors.rs`, `tests/api_analytics.rs`, `tests/api_rules_categories.rs`, and `tests/api_timer.rs`, sharing an in-memory `TestHarness` that drives the router with `oneshot` (no sockets). Daemon status, doctor, and background-start tests inject an in-process HTTP probe closure. Stop tests inject a terminate closure and never spawn `kill`. macOS `sample()` stays `#[ignore]` unless a GUI session is present. The Windows job calls `WindowsWatcher::sample()` once and only asserts that it does not panic.
 - **Swift (`swift test --package-path apps/macos`)**: 6 `XCTest` unit tests in `TimeCoreTests` covering rounding policies, sequential span merging, `SpanQueryFilter`, `ReportEngine`, `Formatters`, and the `DaemonClient` seam.
 
 ---

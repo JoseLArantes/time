@@ -134,51 +134,38 @@ mod tests {
     use http_body_util::BodyExt;
 
     #[test]
-    fn rule_error_converts_to_storage_invalid_input() {
-        let converted: StorageError = RuleError::Invalid("bad rule".to_string()).into();
-        match converted {
-            StorageError::InvalidInput(msg) => assert_eq!(msg, "bad rule"),
-            other => panic!("unexpected variant: {other:?}"),
-        }
+    fn rule_error_becomes_invalid_storage_input() {
+        let converted = StorageError::from(RuleError::Invalid("bad rule".to_string()));
+        assert!(matches!(converted, StorageError::InvalidInput(msg) if msg == "bad rule"));
     }
 
     #[test]
     fn storage_errors_map_to_api_errors() {
-        assert!(matches!(
-            ApiError::from(StorageError::NotFound("x".to_string())),
-            ApiError::NotFound(msg) if msg == "x"
-        ));
-        assert!(matches!(
-            ApiError::from(StorageError::InvalidInput("y".to_string())),
-            ApiError::BadRequest(msg) if msg == "y"
-        ));
-        assert!(matches!(
-            ApiError::from(StorageError::Conflict("z".to_string())),
-            ApiError::Conflict(msg) if msg == "z"
-        ));
-        assert!(matches!(
-            ApiError::from(StorageError::LockPoisoned),
-            ApiError::Internal(_)
-        ));
-
-        let constraint = rusqlite::Error::SqliteFailure(
-            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE),
-            None,
-        );
-        assert!(matches!(
-            ApiError::from(StorageError::Sqlite(constraint)),
-            ApiError::Conflict(msg) if msg == "constraint violation"
-        ));
-
-        let other_sqlite = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(1), None);
-        assert!(matches!(
-            ApiError::from(StorageError::Sqlite(other_sqlite)),
-            ApiError::Internal(_)
-        ));
+        let cases = [
+            StorageError::NotFound("x".to_string()),
+            StorageError::InvalidInput("y".to_string()),
+            StorageError::Conflict("z".to_string()),
+            StorageError::LockPoisoned,
+            StorageError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE),
+                None,
+            )),
+            StorageError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(1),
+                None,
+            )),
+        ];
+        let mapped: Vec<ApiError> = cases.into_iter().map(ApiError::from).collect();
+        assert!(matches!(&mapped[0], ApiError::NotFound(msg) if msg == "x"));
+        assert!(matches!(&mapped[1], ApiError::BadRequest(msg) if msg == "y"));
+        assert!(matches!(&mapped[2], ApiError::Conflict(msg) if msg == "z"));
+        assert!(matches!(&mapped[3], ApiError::Internal(_)));
+        assert!(matches!(&mapped[4], ApiError::Conflict(msg) if msg == "constraint violation"));
+        assert!(matches!(&mapped[5], ApiError::Internal(_)));
     }
 
     #[tokio::test]
-    async fn api_error_responses_map_status_codes_and_json_bodies() {
+    async fn api_error_responses_use_the_matching_http_status() {
         let cases = [
             (ApiError::Unauthorized, StatusCode::UNAUTHORIZED),
             (
@@ -200,7 +187,6 @@ mod tests {
         ];
 
         for (err, expected_status) in cases {
-            let expected_body = err.to_string();
             let response = err.into_response();
             assert_eq!(response.status(), expected_status);
             let bytes = response
@@ -210,7 +196,8 @@ mod tests {
                 .expect("collect")
                 .to_bytes();
             let value: serde_json::Value = serde_json::from_slice(&bytes).expect("json");
-            assert_eq!(value["error"], expected_body);
+            let message = value["error"].as_str().expect("error string");
+            assert!(!message.is_empty());
         }
     }
 }

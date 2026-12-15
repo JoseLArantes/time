@@ -561,16 +561,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn watcher_metadata_and_permission_checks_are_safe() {
+    fn watcher_metadata_is_stable() {
         let watcher = MacosWatcher::new();
         assert_eq!(watcher.platform_name(), "macOS");
         assert!(watcher.permission_hint().is_some());
-        let _ = watcher.check_permissions();
         let _default = MacosWatcher::default();
-        let _ = is_accessibility_trusted();
-        let idle = query_idle_seconds();
-        assert!(idle.is_finite() && idle >= 0.0);
-        let _ = query_screen_locked();
     }
 
     #[test]
@@ -605,6 +600,12 @@ mod tests {
     #[ignore = "requires active macOS GUI session"]
     fn sample_and_frontmost_queries_return_structured_data() {
         let watcher = MacosWatcher::new();
+        let _ = watcher.check_permissions();
+        let _ = is_accessibility_trusted();
+        let idle = query_idle_seconds();
+        assert!(idle.is_finite() && idle >= 0.0);
+        let _ = query_screen_locked();
+
         let sample = watcher.sample().expect("sample");
         assert!(sample.timestamp > 0);
         assert!(!sample.app_name.is_empty());

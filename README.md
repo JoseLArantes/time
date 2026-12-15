@@ -118,14 +118,9 @@ bash scripts/package-release.sh x86_64-unknown-linux-gnu
 
 ### Releases
 
-[release-please](https://github.com/googleapis/release-please) opens a Release PR from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. The first release is **v1.0.0** (`release-as` in `release-please-config.json`). After that release is merged, remove `release-as` so later versions bump from commit types (`feat` minor, `fix` patch, `feat!` major). CI fails on `main` once `v1.0.0` exists if `release-as` is still set. Merging the Release PR tags the version and attaches the platform packages to the GitHub release.
+[release-please](https://github.com/googleapis/release-please) opens a Release PR from [Conventional Commits]
 
 ### License
 
-Time is released under the [MIT License](LICENSE). Copyright (c) 2026 [Jose Arantes](https://github.com/JoseLArantes).
-
-### Further Reading
-
-- [Product Specification](PRODUCT.md) — Vision, principles, performance targets, and release roadmap.
-- [Architecture](ARCHITECTURE.md) — System design, module layout, SQLite schema, REST API surface, and security model.
-- [Agent Guidelines](AGENTS.md) — Architectural, security, and Rust coding standards for contributors and AI agents.
+Time is released under the [MIT License](LICENSE). 
+Copyright (c) 2026 [Jose Arantes](https://github.com/JoseLArantes).

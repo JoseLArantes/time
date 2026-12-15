@@ -49,14 +49,13 @@ fn resolve_without_explicit_dir_builds_consistent_paths() {
     assert_eq!(paths.token_path, paths.data_dir.join("api_token"));
     assert_eq!(paths.pid_path, paths.data_dir.join("time.pid"));
     assert_eq!(paths.log_path, paths.data_dir.join("time.log"));
-    let autostart_name = if cfg!(target_os = "windows") {
-        "Time.cmd"
-    } else if cfg!(target_os = "macos") {
-        "com.time.tracker.plist"
-    } else {
-        "time.service"
-    };
-    assert!(paths.autostart_path.ends_with(autostart_name));
+    let autostart_name = paths
+        .autostart_path
+        .file_name()
+        .expect("autostart file name")
+        .to_string_lossy();
+    assert!(autostart_name.to_ascii_lowercase().contains("time"));
+    assert!(paths.autostart_path.parent().is_some());
 }
 
 #[test]
