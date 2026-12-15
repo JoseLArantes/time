@@ -275,7 +275,7 @@ fn current_uid() -> String {
 mod tests {
     use std::path::Path;
 
-    use super::render_windows_startup_cmd;
+    use super::{autostart_label, ps_single_quote, render_windows_startup_cmd, utf16_le_base64};
 
     #[test]
     fn windows_startup_cmd_hides_the_daemon_and_quotes_paths() {
@@ -296,6 +296,41 @@ mod tests {
         assert!(script.contains("'--data-dir'"));
         assert!(script.contains("'daemon'"));
         assert!(script.contains("-WindowStyle Hidden"));
+    }
+
+    #[test]
+    fn autostart_label_matches_platform() {
+        let label = autostart_label();
+        if cfg!(target_os = "macos") {
+            assert_eq!(label, "LaunchAgent plist");
+        } else if cfg!(target_os = "windows") {
+            assert_eq!(label, "Windows Startup script");
+        } else {
+            assert_eq!(label, "systemd user service");
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn current_uid_is_a_numeric_string() {
+        let uid = super::current_uid();
+        assert!(!uid.is_empty());
+        assert!(uid.chars().all(|c| c.is_ascii_digit()));
+    }
+
+    #[test]
+    fn helper_quoting_and_base64_cover_padding_paths() {
+        assert_eq!(ps_single_quote("plain"), "'plain'");
+        assert_eq!(ps_single_quote("Ada's"), "'Ada''s'");
+        assert_eq!(ps_single_quote("''"), "''''''");
+
+        // "A" (2 UTF-16LE bytes) exercises the two-byte remainder padding path.
+        assert_eq!(utf16_le_base64("A"), "QQA=");
+        // "AB" (4 bytes) exercises the one-byte remainder padding path.
+        assert_eq!(utf16_le_base64("AB"), "QQBCAA==");
+        // "ABC" (6 bytes) fills complete base64 chunks with no padding.
+        assert_eq!(utf16_le_base64("ABC"), "QQBCAEMA");
+        assert_eq!(utf16_le_base64(""), "");
     }
 
     fn decode_utf16_le_base64(value: &str) -> String {

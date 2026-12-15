@@ -548,7 +548,7 @@ mod tests {
                 action: PrivacyAction::RedactTitle,
                 match_field: MatchField::WindowTitle,
                 match_type: MatchType::Regex,
-                pattern: r"password".to_string(),
+                pattern: r"(?i)password".to_string(),
             },
         ];
 

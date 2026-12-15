@@ -715,7 +715,11 @@ mod tests {
         assert_eq!(with_afk.total_active_secs, 60);
         assert_eq!(with_afk.total_afk_secs, 40);
         assert_eq!(with_afk.by_app.len(), 2);
-        assert_eq!(with_afk.by_category[0].duration_secs, 100);
+        assert_eq!(with_afk.by_category.len(), 2);
+        assert_eq!(with_afk.by_category[0].category_name, "Custom");
+        assert_eq!(with_afk.by_category[0].duration_secs, 60);
+        assert_eq!(with_afk.by_category[1].category_name, "Uncategorized");
+        assert_eq!(with_afk.by_category[1].duration_secs, 40);
         assert_eq!(with_afk.productivity_pulse, 0.0);
 
         let empty = compute_summary(&storage, Some(500), Some(600), false).expect("empty");

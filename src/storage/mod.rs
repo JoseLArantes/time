@@ -667,7 +667,9 @@ mod tests {
         assert!(matches!(update_invalid, StorageError::InvalidInput(_)));
 
         storage.delete_category(created.id).expect("delete");
-        let delete_missing = storage.delete_category(created.id).expect_err("missing delete");
+        let delete_missing = storage
+            .delete_category(created.id)
+            .expect_err("missing delete");
         assert!(matches!(delete_missing, StorageError::NotFound(_)));
         assert_eq!(storage.list_categories().expect("list").len(), initial);
     }
@@ -884,9 +886,20 @@ mod tests {
         assert_eq!(first.category_name, Some(cats[0].name.clone()));
         assert_eq!(first.category_color, cats[0].color.clone());
         assert_eq!(first.end_ts, None);
-        assert_eq!(storage.get_active_manual_entry(1100).expect("active").unwrap().id, first.id);
         assert_eq!(
-            storage.get_active_manual_entry(1100).expect("active").unwrap().duration_secs,
+            storage
+                .get_active_manual_entry(1100)
+                .expect("active")
+                .unwrap()
+                .id,
+            first.id
+        );
+        assert_eq!(
+            storage
+                .get_active_manual_entry(1100)
+                .expect("active")
+                .unwrap()
+                .duration_secs,
             100
         );
 
@@ -961,7 +974,14 @@ mod tests {
         assert_eq!(updated.duration_secs, 200);
 
         let active_update = storage
-            .update_manual_entry(manual.id, "Still editing", Some(first_cat), None, None, 3000)
+            .update_manual_entry(
+                manual.id,
+                "Still editing",
+                Some(first_cat),
+                None,
+                None,
+                3000,
+            )
             .expect("active update");
         // end_ts stays Some(2300) because update only replaces when supplied.
         assert_eq!(active_update.end_ts, Some(2300));

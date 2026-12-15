@@ -321,4 +321,133 @@ mod tests {
         fs::write(&pid_path, "4242\n").expect("write");
         assert_eq!(read_pid_file(&pid_path).expect("valid"), Some(4242));
     }
+
+    #[test]
+    fn parse_http_response_rejects_malformed_responses() {
+        assert!(parse_http_response("").is_err());
+        assert!(parse_http_response("HTTP/1.1 200 OK\r\n").is_err());
+        assert!(parse_http_response("\r\n\r\nbody").is_err());
+        assert!(parse_http_response("HTTP/1.1 OK\r\n\r\n").is_err());
+        assert!(parse_http_response("HTTP/1.1 999999\r\n\r\n").is_err());
+    }
+
+    #[test]
+    fn read_pid_file_rejects_invalid_contents() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let pid_path = dir.path().join("time.pid");
+        fs::write(&pid_path, "not-a-pid\n").expect("write");
+        assert!(read_pid_file(&pid_path).is_err());
+    }
+
+    #[test]
+    fn local_http_get_sends_request_and_parses_response() {
+        use std::io::{BufRead, BufReader};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let handle = std::thread::spawn(move || {
+            let mut requests = Vec::new();
+            for _ in 0..2 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
+                let mut request = String::new();
+                loop {
+                    let mut line = String::new();
+                    let read = reader.read_line(&mut line).expect("read line");
+                    if read == 0 || line == "\r\n" {
+                        break;
+                    }
+                    request.push_str(&line);
+                }
+                requests.push(request);
+                stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .expect("write response");
+            }
+            requests
+        });
+
+        let (code, body) = local_http_get(
+            "127.0.0.1",
+            addr.port(),
+            "/api/v1/status",
+            Some("secret-token"),
+        )
+        .expect("authenticated get");
+        assert_eq!(code, 200);
+        assert_eq!(body, "ok");
+
+        let (code, body) =
+            local_http_get("127.0.0.1", addr.port(), "/api/v1/health", None).expect("plain get");
+        assert_eq!(code, 200);
+        assert_eq!(body, "ok");
+
+        let requests = handle.join().expect("server thread");
+        assert!(requests[0].starts_with("GET /api/v1/status HTTP/1.1\r\n"));
+        assert!(requests[0].contains("Host: 127.0.0.1:"));
+        assert!(requests[0].contains("Connection: close\r\n"));
+        assert!(requests[0].contains("Authorization: Bearer secret-token\r\n"));
+        assert!(requests[1].starts_with("GET /api/v1/health HTTP/1.1\r\n"));
+        assert!(!requests[1].contains("Authorization:"));
+    }
+
+    #[test]
+    fn stop_daemon_handles_missing_invalid_and_stale_pid_files() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
+        paths.ensure_dirs().expect("dirs");
+
+        stop_daemon(&paths, false).expect("missing pid");
+
+        fs::write(&paths.pid_path, "garbage\n").expect("write bad pid");
+        assert!(stop_daemon(&paths, false).is_err());
+        fs::remove_file(&paths.pid_path).expect("cleanup");
+
+        #[cfg(unix)]
+        {
+            fs::write(&paths.pid_path, format!("{}\n", u32::MAX)).expect("write stale pid");
+            stop_daemon(&paths, false).expect("stale pid");
+            assert!(!paths.pid_path.exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn start_background_detects_already_running_daemon() {
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
+        paths.ensure_dirs().expect("dirs");
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
+        let port = listener.local_addr().expect("addr").port();
+        fs::write(
+            &paths.config_path,
+            format!("host = \"127.0.0.1\"\nport = {port}\n"),
+        )
+        .expect("write config");
+
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept");
+            let mut buf = [0u8; 512];
+            let _ = stream.read(&mut buf);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}")
+                .expect("write response");
+        });
+
+        start_background(&paths, false)
+            .await
+            .expect("already running");
+        handle.join().expect("server thread");
+    }
+
+    #[tokio::test]
+    async fn run_daemon_rejects_invalid_bind_address() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
+        paths.ensure_dirs().expect("dirs");
+        fs::write(&paths.config_path, "host = \"not a host\"\nport = 5600\n")
+            .expect("write config");
+
+        let err = run_daemon(&paths).await.expect_err("invalid address");
+        assert!(err.to_string().contains("invalid bind address"));
+    }
 }

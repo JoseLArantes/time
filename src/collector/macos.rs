@@ -555,3 +555,62 @@ fn dict_get_string(dict: CFDictionaryRef, key: CFTypeRef) -> Option<String> {
     }
     cf_string_to_string(val).filter(|s| !s.is_empty())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn watcher_metadata_and_permission_checks_are_safe() {
+        let watcher = MacosWatcher::new();
+        assert_eq!(watcher.platform_name(), "macOS");
+        assert!(watcher.permission_hint().is_some());
+        let _ = watcher.check_permissions();
+        let _default = MacosWatcher::default();
+        let _ = is_accessibility_trusted();
+        let idle = query_idle_seconds();
+        assert!(idle.is_finite() && idle >= 0.0);
+        let _ = query_screen_locked();
+    }
+
+    #[test]
+    fn core_foundation_string_helpers_handle_roundtrip_and_null() {
+        let cf = cf_string_from_str("hello world").expect("cf string");
+        assert_eq!(
+            cf_string_to_string(cf.as_ptr()).as_deref(),
+            Some("hello world")
+        );
+
+        let empty = cf_string_from_str("").expect("empty cf string");
+        assert_eq!(cf_string_to_string(empty.as_ptr()), Some(String::new()));
+
+        assert!(cf_string_from_str("bad\0string").is_none());
+        assert_eq!(cf_string_to_string(std::ptr::null()), None);
+        assert!(OwnedCf::new(std::ptr::null()).is_none());
+
+        let pool = AutoreleasePool::new();
+        drop(pool);
+    }
+
+    #[test]
+    fn objc_lookup_helpers_handle_missing_and_present_names() {
+        assert!(unsafe_objc_class(c"DefinitelyMissingClassXYZ").is_none());
+        assert!(unsafe_objc_class(c"NSWorkspace").is_some());
+        let sel = unsafe_sel(c"sharedWorkspace");
+        assert!(!sel.is_null());
+        assert_eq!(nsstring_to_string(std::ptr::null_mut()), None);
+    }
+
+    #[test]
+    fn sample_and_frontmost_queries_return_structured_data() {
+        let watcher = MacosWatcher::new();
+        let sample = watcher.sample().expect("sample");
+        assert!(sample.timestamp > 0);
+        assert!(!sample.app_name.is_empty());
+        assert!(sample.idle_secs.is_finite() && sample.idle_secs >= 0.0);
+
+        let (_bundle_id, app_name, _pid) = query_frontmost_app().expect("frontmost app");
+        assert!(!app_name.is_empty());
+        let _ = query_focused_window_title(std::process::id() as i32);
+    }
+}

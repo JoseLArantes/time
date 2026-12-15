@@ -123,4 +123,26 @@ mod tests {
         );
         assert_eq!(bundle_identity(None, "Unknown"), None);
     }
+
+    #[test]
+    fn edge_cases_for_paths_idle_and_names() {
+        assert_eq!(exe_file_name(""), "Unknown");
+        assert_eq!(exe_file_name("////"), "Unknown");
+        assert_eq!(exe_file_name("C:\\App\\\\"), "App");
+        assert_eq!(exe_file_name("  C:\\Dir\\app.exe  "), "app.exe");
+        assert!((idle_seconds(5_000, 5_000) - 0.0).abs() < f64::EPSILON);
+
+        assert_eq!(app_display_name(None, "README"), "README");
+        assert_eq!(app_display_name(None, "TOOL.EXE"), "TOOL");
+        assert_eq!(app_display_name(None, "  "), "Unknown");
+        assert_eq!(app_display_name(Some(""), "Code.exe"), "Code");
+
+        assert_eq!(
+            bundle_identity(Some("  "), "Code.exe").as_deref(),
+            Some("Code.exe")
+        );
+        assert_eq!(bundle_identity(Some("  "), ""), None);
+        assert_eq!(bundle_identity(None, "unknown"), None);
+        assert_eq!(bundle_identity(None, "UNKNOWN"), None);
+    }
 }
