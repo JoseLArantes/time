@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::time::Duration;
 
 use axum::extract::{Path, Query, Request, State};
@@ -11,11 +10,14 @@ use serde::{Deserialize, Serialize};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::timeout::TimeoutLayer;
 
+use crate::analytics::{
+    compute_summary, compute_timeline, spans_to_csv, SummaryResponse, TimelineEntry,
+};
 use crate::error::ApiError;
 use crate::pipeline::SharedDaemonStatus;
 use crate::rules::{
-    categorize_span, CategorizationRule, Category, MatchField, MatchType, NewCategorizationRule,
-    NewCategory, NewPrivacyRule, PrivacyAction, PrivacyRule,
+    CategorizationRule, Category, MatchField, MatchType, NewCategorizationRule, NewCategory,
+    NewPrivacyRule, PrivacyAction, PrivacyRule,
 };
 use crate::storage::{ActivitySpan, ManualEntry, SpanQuery, Storage};
 
@@ -174,199 +176,29 @@ struct RangeQuery {
     offset: Option<usize>,
 }
 
-#[derive(Serialize)]
-struct CategorySummary {
-    category_id: Option<i64>,
-    category_name: String,
-    productivity_score: i32,
-    duration_secs: i64,
-}
-
-#[derive(Serialize)]
-struct AppSummary {
-    app_name: String,
-    bundle_id: Option<String>,
-    duration_secs: i64,
-}
-
-#[derive(Serialize)]
-struct SummaryResponse {
-    from: Option<i64>,
-    to: Option<i64>,
-    total_active_secs: i64,
-    total_afk_secs: i64,
-    productivity_pulse: f64,
-    by_category: Vec<CategorySummary>,
-    by_app: Vec<AppSummary>,
-}
-
-fn effective_duration(span: &ActivitySpan, from: Option<i64>, to: Option<i64>) -> i64 {
-    let start = from.map_or(span.start_ts, |f| span.start_ts.max(f));
-    let end = to.map_or(span.end_ts, |t| span.end_ts.min(t));
-    (end - start).max(0)
-}
-
 async fn get_summary(
     State(state): State<AppState>,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<SummaryResponse>, ApiError> {
-    let spans = state.storage.query_spans(&SpanQuery {
-        from: q.from,
-        to: q.to,
-        include_afk: true,
-        limit: None,
-        offset: None,
-        descending: false,
-    })?;
-    let categories = state.storage.list_categories()?;
-    let rules = state.storage.list_categorization_rules()?;
-
-    let mut total_active_secs = 0i64;
-    let mut total_afk_secs = 0i64;
-    let mut weighted_score_sum = 0i64;
-
-    let mut cat_totals: HashMap<(Option<i64>, String, i32), i64> = HashMap::new();
-    let mut app_totals: HashMap<(String, Option<String>), i64> = HashMap::new();
-
-    for span in &spans {
-        let dur = effective_duration(span, q.from, q.to);
-        if span.is_afk {
-            total_afk_secs += dur;
-            if !q.include_afk {
-                continue;
-            }
-        } else {
-            total_active_secs += dur;
-        }
-
-        let resolved = categorize_span(
-            span.bundle_id.as_deref(),
-            &span.app_name,
-            span.window_title.as_deref(),
-            span.domain.as_deref(),
-            &rules,
-            &categories,
-        );
-
-        if !span.is_afk {
-            weighted_score_sum += dur * i64::from(resolved.productivity_score);
-        }
-
-        *cat_totals
-            .entry((
-                resolved.category_id,
-                resolved.category_name,
-                resolved.productivity_score,
-            ))
-            .or_insert(0) += dur;
-
-        *app_totals
-            .entry((span.app_name.clone(), span.bundle_id.clone()))
-            .or_insert(0) += dur;
-    }
-
-    let mut by_category: Vec<CategorySummary> = cat_totals
-        .into_iter()
-        .map(
-            |((category_id, category_name, productivity_score), duration_secs)| CategorySummary {
-                category_id,
-                category_name,
-                productivity_score,
-                duration_secs,
-            },
-        )
-        .collect();
-    by_category.sort_by(|a, b| b.duration_secs.cmp(&a.duration_secs));
-
-    let mut by_app: Vec<AppSummary> = app_totals
-        .into_iter()
-        .map(|((app_name, bundle_id), duration_secs)| AppSummary {
-            app_name,
-            bundle_id,
-            duration_secs,
-        })
-        .collect();
-    by_app.sort_by(|a, b| b.duration_secs.cmp(&a.duration_secs));
-
-    // Normalized RescueTime-style pulse on [0, 100] from average score in [-2, 2].
-    let productivity_pulse = if total_active_secs > 0 {
-        let avg = weighted_score_sum as f64 / total_active_secs as f64;
-        ((avg + 2.0) / 4.0) * 100.0
-    } else {
-        50.0
-    };
-
-    Ok(Json(SummaryResponse {
-        from: q.from,
-        to: q.to,
-        total_active_secs,
-        total_afk_secs,
-        productivity_pulse,
-        by_category,
-        by_app,
-    }))
-}
-
-#[derive(Serialize)]
-struct TimelineEntry {
-    id: i64,
-    start_ts: i64,
-    end_ts: i64,
-    duration_secs: i64,
-    bundle_id: Option<String>,
-    app_name: String,
-    window_title: Option<String>,
-    domain: Option<String>,
-    is_afk: bool,
-    category_id: Option<i64>,
-    category_name: String,
-    productivity_score: i32,
+    let summary = compute_summary(&state.storage, q.from, q.to, q.include_afk)?;
+    Ok(Json(summary))
 }
 
 async fn get_timeline(
     State(state): State<AppState>,
     Query(q): Query<RangeQuery>,
 ) -> Result<Json<Vec<TimelineEntry>>, ApiError> {
-    let spans = state.storage.query_spans(&SpanQuery {
-        from: q.from,
-        to: q.to,
-        include_afk: q.include_afk,
-        limit: q.limit.or(Some(500)),
-        offset: q.offset,
-        descending: true,
-    })?;
-    let categories = state.storage.list_categories()?;
-    let rules = state.storage.list_categorization_rules()?;
-
-    let entries = spans
-        .into_iter()
-        .map(|span| {
-            let duration_secs = effective_duration(&span, q.from, q.to);
-            let resolved = categorize_span(
-                span.bundle_id.as_deref(),
-                &span.app_name,
-                span.window_title.as_deref(),
-                span.domain.as_deref(),
-                &rules,
-                &categories,
-            );
-            TimelineEntry {
-                id: span.id,
-                start_ts: span.start_ts,
-                end_ts: span.end_ts,
-                duration_secs,
-                bundle_id: span.bundle_id,
-                app_name: span.app_name,
-                window_title: span.window_title,
-                domain: span.domain,
-                is_afk: span.is_afk,
-                category_id: resolved.category_id,
-                category_name: resolved.category_name,
-                productivity_score: resolved.productivity_score,
-            }
-        })
-        .collect();
-
+    let entries = compute_timeline(
+        &state.storage,
+        &SpanQuery {
+            from: q.from,
+            to: q.to,
+            include_afk: q.include_afk,
+            limit: q.limit.or(Some(500)),
+            offset: q.offset,
+            descending: true,
+        },
+    )?;
     Ok(Json(entries))
 }
 
@@ -649,31 +481,6 @@ async fn export_data(
         other => Err(ApiError::BadRequest(format!(
             "unsupported export format '{other}', expected 'json' or 'csv'"
         ))),
-    }
-}
-
-/// Formats activity spans as RFC 4180 CSV.
-pub fn spans_to_csv(spans: &[ActivitySpan]) -> String {
-    let mut out =
-        String::from("id,start_ts,end_ts,duration_secs,bundle_id,app_name,window_title,is_afk\n");
-    for s in spans {
-        let dur = (s.end_ts - s.start_ts).max(0);
-        let bundle = csv_escape(s.bundle_id.as_deref().unwrap_or(""));
-        let app = csv_escape(&s.app_name);
-        let title = csv_escape(s.window_title.as_deref().unwrap_or(""));
-        out.push_str(&format!(
-            "{},{},{},{},{},{},{},{}\n",
-            s.id, s.start_ts, s.end_ts, dur, bundle, app, title, s.is_afk
-        ));
-    }
-    out
-}
-
-fn csv_escape(val: &str) -> String {
-    if val.contains([',', '"', '\n', '\r']) {
-        format!("\"{}\"", val.replace('"', "\"\""))
-    } else {
-        val.to_string()
     }
 }
 

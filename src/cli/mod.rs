@@ -12,7 +12,8 @@ use tokio::net::TcpListener;
 use tokio::sync::RwLock;
 use tracing::{error, info, warn};
 
-use crate::api::{build_router, spans_to_csv, AppState};
+use crate::analytics::spans_to_csv;
+use crate::api::{build_router, AppState};
 use crate::collector::default_watcher;
 use crate::config::{load_or_create_config, load_or_create_token, write_secure_file, AppPaths};
 use crate::pipeline::{ActivityPipeline, DaemonRuntimeStatus, SharedDaemonStatus};
