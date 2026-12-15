@@ -8,17 +8,7 @@ struct ControlPlaneWindow: View {
             // Left Sidebar
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Color(hex: 0xFFF3D6), TimeTheme.gold, TimeTheme.gold.opacity(0.15)],
-                                center: .topLeading,
-                                startRadius: 1,
-                                endRadius: 16
-                            )
-                        )
-                        .frame(width: 24, height: 24)
-                        .shadow(color: TimeTheme.gold.opacity(0.45), radius: 10)
+                    BrandLogoView(height: 20)
 
                     if !store.sidebarCollapsed {
                         VStack(alignment: .leading, spacing: 1) {
@@ -75,17 +65,17 @@ struct ControlPlaneWindow: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 7) {
                             Circle()
-                                .fill(store.isLive ? TimeTheme.emerald : TimeTheme.gold)
+                                .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
                                 .frame(width: 7, height: 7)
-                            Text(store.isLive ? "Daemon Live" : "Sample Mode")
+                            Text(store.isLive ? "Daemon Live" : "Daemon Offline")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(TimeTheme.textPrimary)
                         }
 
                         Text(
                             store.isLive
-                            ? (store.status.accessibilityGranted ? "Window titles · macOS" : "App-only · No AX trust")
-                            : "Simulated · Offline preview"
+                            ? (store.hasEffectiveAccessibility ? "Window titles · macOS" : "App-only · No AX trust")
+                            : "Start daemon to record"
                         )
                         .font(.system(size: 11))
                         .foregroundColor(TimeTheme.textSecondary)
@@ -94,7 +84,7 @@ struct ControlPlaneWindow: View {
                             ForEach(0..<20, id: \.self) { idx in
                                 let color: Color = {
                                     if !store.status.tracking { return Color.white.opacity(0.08) }
-                                    if !store.status.accessibilityGranted && idx == 15 { return TimeTheme.gold.opacity(0.8) }
+                                    if !store.hasEffectiveAccessibility && idx == 15 { return TimeTheme.gold.opacity(0.8) }
                                     return idx < 19 ? TimeTheme.emerald.opacity(0.55) : Color.white.opacity(0.08)
                                 }()
                                 RoundedRectangle(cornerRadius: 1.5)
@@ -170,9 +160,9 @@ struct ControlPlaneWindow: View {
                             } label: {
                                 HStack(spacing: 6) {
                                     Circle()
-                                        .fill(store.isLive ? TimeTheme.emerald : TimeTheme.gold)
+                                        .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
                                         .frame(width: 6, height: 6)
-                                    Text(store.isLive ? "LIVE · 127.0.0.1" : "SAMPLE DATA")
+                                    Text(store.isLive ? "LIVE · 127.0.0.1" : "OFFLINE")
                                         .font(.system(size: 11, design: .monospaced))
                                         .foregroundColor(TimeTheme.textSecondary)
                                 }

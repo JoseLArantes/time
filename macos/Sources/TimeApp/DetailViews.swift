@@ -84,7 +84,14 @@ struct TimelineView: View {
                 .padding(.vertical, 10)
                 .overlay(Divider().background(TimeTheme.borderHairline), alignment: .bottom)
 
-                ForEach(filtered) { item in
+                if filtered.isEmpty {
+                    Text(store.isLive ? "No activity spans match the current filters." : "Start the daemon to view recorded activity spans.")
+                        .font(.system(size: 12))
+                        .foregroundColor(TimeTheme.textMuted)
+                        .padding(20)
+                        .frame(maxWidth: .infinity)
+                } else {
+                    ForEach(filtered) { item in
                     let tone = TimeTheme.toneColor(score: item.productivityScore)
                     HStack {
                         Text("\(Formatters.timeOfDay(item.startTs)) – \(Formatters.timeOfDay(item.endTs))")
@@ -106,9 +113,14 @@ struct TimelineView: View {
                                 Text("—")
                                     .foregroundColor(TimeTheme.textMuted)
                             } else {
-                                Label("Redacted / App-only", systemImage: "lock.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(TimeTheme.textMuted)
+                                Label(
+                                    store.hasEffectiveAccessibility
+                                        ? "Redacted by privacy rule"
+                                        : "App-only (grant Accessibility)",
+                                    systemImage: store.hasEffectiveAccessibility ? "lock.fill" : "exclamationmark.shield"
+                                )
+                                .font(.system(size: 11))
+                                .foregroundColor(TimeTheme.textMuted)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,6 +148,7 @@ struct TimelineView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
                     .overlay(Divider().background(TimeTheme.borderHairline), alignment: .bottom)
+                }
                 }
             }
             .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
@@ -455,7 +468,6 @@ struct SettingsView: View {
     @ObservedObject var store: AppStore
     @State private var urlInput = ""
     @State private var tokenInput = ""
-    @State private var sampleInput = false
     @State private var feedback: String?
 
     var body: some View {
@@ -485,21 +497,16 @@ struct SettingsView: View {
                     }
                 }
 
-                Toggle("Force Sample Mode (offline UI preview)", isOn: $sampleInput)
-                    .toggleStyle(.checkbox)
-                    .foregroundColor(TimeTheme.textSecondary)
-
                 HStack(spacing: 10) {
                     Button("Save & Test Connection") {
                         Task {
                             let ok = await store.saveConnection(
                                 url: urlInput.trimmingCharacters(in: .whitespacesAndNewlines),
-                                token: tokenInput.trimmingCharacters(in: .whitespacesAndNewlines),
-                                forceSample: sampleInput
+                                token: tokenInput.trimmingCharacters(in: .whitespacesAndNewlines)
                             )
-                            feedback = sampleInput
-                                ? "Switched to Sample Mode."
-                                : (ok ? "Connected to local Time daemon." : "Could not reach daemon; using Sample Mode.")
+                            feedback = ok
+                                ? "Connected to local Time daemon."
+                                : (store.connectionError ?? "Could not reach daemon.")
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -536,8 +543,8 @@ struct SettingsView: View {
                     .foregroundColor(TimeTheme.textPrimary)
 
                 HStack(spacing: 12) {
-                    DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Sample Mode")
-                    DiagCard(label: "Accessibility", value: store.status.accessibilityGranted ? "Granted" : "App-only fallback")
+                    DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Offline")
+                    DiagCard(label: "Accessibility", value: store.hasEffectiveAccessibility ? "Granted" : "App-only fallback")
                     DiagCard(label: "Last Sample", value: Formatters.relativeAge(store.status.lastSampleTs))
                     DiagCard(label: "Uptime", value: Formatters.duration(store.status.uptimeSecs))
                 }
@@ -552,6 +559,14 @@ struct SettingsView: View {
                         Task { await store.exportWithSavePanel(format: "csv") }
                     }
                     .buttonStyle(.bordered)
+
+                    if !store.hasEffectiveAccessibility {
+                        Button("Open Accessibility Settings") {
+                            MacPermissions.openAccessibilitySettings()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(TimeTheme.gold)
+                    }
                 }
             }
             .padding(16)
@@ -560,7 +575,6 @@ struct SettingsView: View {
         .onAppear {
             urlInput = store.apiURL
             tokenInput = store.apiToken
-            sampleInput = store.forceSampleMode
         }
     }
 }

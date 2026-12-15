@@ -21,20 +21,67 @@ struct OverviewView: View {
     var body: some View {
         VStack(spacing: 14) {
             if !store.isLive {
-                HStack {
-                    Text("SAMPLE DATA · Showing simulated macOS telemetry. Start or connect your local daemon for live tracking.")
+                HStack(spacing: 10) {
+                    Text("DAEMON OFFLINE · \(store.connectionError ?? "Local Time daemon is not running.")")
                         .font(.system(size: 12))
                         .foregroundColor(TimeTheme.textSecondary)
                     Spacer()
-                    Button("Connect Daemon") {
-                        store.selectedSection = .settings
+                    Button("Start Daemon") {
+                        Task { await store.startDaemon() }
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(TimeTheme.gold)
+                    .foregroundColor(Color(hex: 0x090B0F))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(TimeTheme.gold)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                    Button("Settings") {
+                        store.selectedSection = .settings
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(TimeTheme.textPrimary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .obsidianPanel(cornerRadius: 6, background: TimeTheme.card)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(TimeTheme.coral.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(TimeTheme.coral.opacity(0.25), lineWidth: 1)
+                )
+            } else if !store.hasEffectiveAccessibility && !store.accessibilityBannerDismissed {
+                HStack(spacing: 10) {
+                    Text("APP-ONLY TRACKING · Grant macOS Accessibility permission to Time.app (if already enabled after a rebuild, remove and re-add Time.app in Accessibility).")
+                        .font(.system(size: 12))
+                        .foregroundColor(TimeTheme.textSecondary)
+                    Spacer()
+                    Button("Open Accessibility Settings") {
+                        MacPermissions.openAccessibilitySettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Color(hex: 0x090B0F))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(TimeTheme.gold)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+
+                    Button {
+                        store.accessibilityBannerDismissed = true
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(TimeTheme.textMuted)
+                            .padding(5)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss for this session")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -105,6 +152,7 @@ struct OverviewView: View {
 
                 RecentSpansPanel(
                     spans: recentSpans,
+                    accessibilityGranted: store.hasEffectiveAccessibility,
                     onViewAll: { store.selectedSection = .timeline }
                 )
                 .frame(maxWidth: .infinity)
@@ -244,7 +292,13 @@ private struct CategorySharePanel: View {
                     .foregroundColor(TimeTheme.textMuted)
             }
 
-            ForEach(categories.prefix(5)) { cat in
+            if categories.isEmpty {
+                Text("No category data in selected range.")
+                    .font(.system(size: 12))
+                    .foregroundColor(TimeTheme.textMuted)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(categories.prefix(5)) { cat in
                 let pct = Int((Double(cat.durationSecs) / Double(denom) * 100.0).rounded())
                 let filled = max(1, Int((Double(pct) / 100.0 * 20.0).rounded()))
                 let tone = TimeTheme.toneColor(score: cat.productivityScore)
@@ -270,6 +324,7 @@ private struct CategorySharePanel: View {
                         .frame(width: 84, alignment: .trailing)
                 }
             }
+            }
         }
         .padding(16)
         .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
@@ -278,6 +333,7 @@ private struct CategorySharePanel: View {
 
 private struct RecentSpansPanel: View {
     let spans: [TimelineEntry]
+    let accessibilityGranted: Bool
     let onViewAll: () -> Void
 
     var body: some View {
@@ -296,7 +352,13 @@ private struct RecentSpansPanel: View {
                     .obsidianPanel(cornerRadius: 6, background: TimeTheme.card)
             }
 
-            ForEach(spans) { span in
+            if spans.isEmpty {
+                Text("No activity spans recorded yet.")
+                    .font(.system(size: 12))
+                    .foregroundColor(TimeTheme.textMuted)
+                    .padding(.vertical, 8)
+            } else {
+                ForEach(spans) { span in
                 let dotColor = span.isAfk ? TimeTheme.textMuted : TimeTheme.toneColor(score: span.productivityScore)
                 HStack(spacing: 8) {
                     Circle().fill(dotColor).frame(width: 7, height: 7)
@@ -305,7 +367,12 @@ private struct RecentSpansPanel: View {
                             .font(.system(size: 12))
                             .foregroundColor(TimeTheme.textPrimary)
                             .lineLimit(1)
-                        Text(span.windowTitle ?? (span.isAfk ? "Idle / AFK" : "Redacted title"))
+                        Text(
+                            span.windowTitle
+                            ?? (span.isAfk
+                                ? "Idle / AFK"
+                                : (accessibilityGranted ? "Redacted title" : "App-only (grant Accessibility)"))
+                        )
                             .font(.system(size: 11))
                             .foregroundColor(TimeTheme.textMuted)
                             .lineLimit(1)
@@ -316,6 +383,7 @@ private struct RecentSpansPanel: View {
                         .foregroundColor(TimeTheme.textMuted)
                 }
                 .padding(.vertical, 2)
+            }
             }
         }
         .padding(16)

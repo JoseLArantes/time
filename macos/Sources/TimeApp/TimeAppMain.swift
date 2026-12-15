@@ -2,12 +2,18 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var onTerminate: (() -> Void)?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let appIcon = NSImage(contentsOf: iconURL) {
             NSApp.applicationIconImage = appIcon
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        onTerminate?()
     }
 }
 
@@ -21,12 +27,13 @@ struct TimeAppMain: App {
               let img = NSImage(contentsOf: url) else {
             return nil
         }
-        img.size = NSSize(width: 18, height: 18)
+        img.size = NSSize(width: 22, height: 16)
         img.isTemplate = false
         return img
     }
 
     var body: some Scene {
+        let _ = { appDelegate.onTerminate = { store.shutdownManagedDaemon() } }()
         MenuBarExtra {
             MenuBarPopoverView(store: store)
                 .preferredColorScheme(.dark)

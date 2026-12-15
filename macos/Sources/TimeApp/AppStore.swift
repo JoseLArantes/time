@@ -1,6 +1,18 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import UniformTypeIdentifiers
+
+enum StoreError: LocalizedError {
+    case daemonOffline
+
+    var errorDescription: String? {
+        switch self {
+        case .daemonOffline:
+            return "Daemon is not running. Start the daemon first."
+        }
+    }
+}
 
 @MainActor
 final class AppStore: ObservableObject {
@@ -11,25 +23,35 @@ final class AppStore: ObservableObject {
 
     @Published var apiURL: String
     @Published var apiToken: String
-    @Published var forceSampleMode: Bool
 
     @Published var isLive: Bool = false
-    @Published var health: HealthResponse? = MockData.health
-    @Published var status: StatusResponse = MockData.status
-    @Published var summary: SummaryResponse = MockData.summary
-    @Published var timeline: [TimelineEntry] = MockData.timeline
-    @Published var categories: [Category] = MockData.categories
-    @Published var categorizationRules: [CategorizationRule] = MockData.categorizationRules
-    @Published var privacyRules: [PrivacyRule] = MockData.privacyRules
+    @Published var appAccessibilityGranted: Bool = AXIsProcessTrusted()
+    @Published var accessibilityBannerDismissed: Bool = false
+    @Published var health: HealthResponse?
 
+    var hasEffectiveAccessibility: Bool {
+        status.accessibilityGranted
+            || appAccessibilityGranted
+            || timeline.contains { !$0.isAfk && !($0.windowTitle ?? "").isEmpty }
+    }
+    @Published var status: StatusResponse = .disconnected
+    @Published var summary: SummaryResponse = .empty
+    @Published var timeline: [TimelineEntry] = []
+    @Published var categories: [Category] = []
+    @Published var categorizationRules: [CategorizationRule] = []
+    @Published var privacyRules: [PrivacyRule] = []
+
+    @Published var connectionError: String?
     @Published var daemonActionMessage: String?
 
     private var pollTimer: Timer?
+    private var daemonProcess: Process?
+    private var autoRestartedForAx = false
+    private var activeObserver: NSObjectProtocol?
 
     private enum DefaultsKey {
         static let apiURL = "time_api_url"
         static let apiToken = "time_api_token"
-        static let forceSample = "time_force_sample"
     }
 
     init() {
@@ -39,10 +61,19 @@ final class AppStore: ObservableObject {
         self.apiToken = (savedToken?.isEmpty == false ? savedToken : nil)
             ?? TimeAPIClient.readLocalToken()
             ?? ""
-        self.forceSampleMode = ud.bool(forKey: DefaultsKey.forceSample)
 
         Task { await refresh() }
         startPolling()
+
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refresh()
+            }
+        }
     }
 
     func startPolling() {
@@ -62,18 +93,20 @@ final class AppStore: ObservableObject {
     }
 
     func refresh() async {
-        // Re-check local token file if token is currently empty
+        appAccessibilityGranted = AXIsProcessTrusted()
+
         if apiToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let discovered = TimeAPIClient.readLocalToken() {
             apiToken = discovered
         }
 
-        guard !forceSampleMode, !apiToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            applySampleData()
+        let trimmedToken = apiToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedToken.isEmpty else {
+            clearData(error: "No API token found. Start the daemon or paste api_token in Settings.")
             return
         }
 
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        let client = TimeAPIClient(baseURL: apiURL, token: trimmedToken)
         let (from, to) = selectedRange.window()
 
         do {
@@ -93,132 +126,94 @@ final class AppStore: ObservableObject {
             self.categorizationRules = rulesVal.categorizationRules
             self.privacyRules = rulesVal.privacyRules
             self.isLive = true
+            self.connectionError = nil
+
+            if appAccessibilityGranted && !statusVal.accessibilityGranted && !autoRestartedForAx {
+                autoRestartedForAx = true
+                await restartDaemon()
+            }
         } catch {
-            applySampleData()
+            clearData(error: error.localizedDescription)
         }
     }
 
-    private func applySampleData() {
+    private func clearData(error: String) {
         isLive = false
-        health = MockData.health
-        status = MockData.status
-        summary = MockData.summary
-        timeline = MockData.timeline
-        categories = MockData.categories
-        categorizationRules = MockData.categorizationRules
-        privacyRules = MockData.privacyRules
+        health = nil
+        status = .disconnected
+        summary = .empty
+        timeline = []
+        categories = []
+        categorizationRules = []
+        privacyRules = []
+        connectionError = error
     }
 
-    func saveConnection(url: String, token: String, forceSample: Bool) async -> Bool {
+    func saveConnection(url: String, token: String) async -> Bool {
         let ud = UserDefaults.standard
         ud.set(url, forKey: DefaultsKey.apiURL)
         ud.set(token, forKey: DefaultsKey.apiToken)
-        ud.set(forceSample, forKey: DefaultsKey.forceSample)
 
         apiURL = url
         apiToken = token
-        forceSampleMode = forceSample
 
         await refresh()
         return isLive
     }
 
     func createCategory(name: String, score: Int, color: String?) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            _ = try await client.createCategory(NewCategory(name: name, productivityScore: score, color: color))
-            await refresh()
-        } else {
-            let nextID = (categories.map(\.id).max() ?? 0) + 1
-            categories.append(Category(id: nextID, name: name, productivityScore: score, color: color))
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        _ = try await client.createCategory(NewCategory(name: name, productivityScore: score, color: color))
+        await refresh()
     }
 
     func deleteCategory(id: Int64) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            try await client.deleteCategory(id: id)
-            await refresh()
-        } else {
-            categories.removeAll { $0.id == id }
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.deleteCategory(id: id)
+        await refresh()
     }
 
     func createCategorizationRule(_ payload: NewCategorizationRule) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            try await client.createCategorizationRule(payload)
-            await refresh()
-        } else {
-            let nextID = (categorizationRules.map(\.id).max() ?? 0) + 1
-            categorizationRules.insert(
-                CategorizationRule(
-                    id: nextID,
-                    categoryId: payload.categoryId,
-                    priority: payload.priority,
-                    matchField: payload.matchField,
-                    matchType: payload.matchType,
-                    pattern: payload.pattern
-                ),
-                at: 0
-            )
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.createCategorizationRule(payload)
+        await refresh()
     }
 
     func deleteCategorizationRule(id: Int64) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            try await client.deleteCategorizationRule(id: id)
-            await refresh()
-        } else {
-            categorizationRules.removeAll { $0.id == id }
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.deleteCategorizationRule(id: id)
+        await refresh()
     }
 
     func createPrivacyRule(_ payload: NewPrivacyRule) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            try await client.createPrivacyRule(payload)
-            await refresh()
-        } else {
-            let nextID = (privacyRules.map(\.id).max() ?? 0) + 1
-            privacyRules.append(
-                PrivacyRule(
-                    id: nextID,
-                    action: payload.action,
-                    matchField: payload.matchField,
-                    matchType: payload.matchType,
-                    pattern: payload.pattern
-                )
-            )
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.createPrivacyRule(payload)
+        await refresh()
     }
 
     func deletePrivacyRule(id: Int64) async throws {
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            try await client.deletePrivacyRule(id: id)
-            await refresh()
-        } else {
-            privacyRules.removeAll { $0.id == id }
-        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.deletePrivacyRule(id: id)
+        await refresh()
     }
 
     func exportWithSavePanel(format: String) async {
-        let content: String
-        if isLive {
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            let (from, to) = selectedRange.window()
-            content = (try? await client.exportData(format: format, from: from, to: to)) ?? ""
-        } else if format == "json" {
-            let data = (try? JSONEncoder().encode(timeline)) ?? Data()
-            content = String(data: data, encoding: .utf8) ?? "[]"
-        } else {
-            let header = "id,start_ts,end_ts,duration_secs,app_name,window_title,category,is_afk\n"
-            let rows = timeline.map {
-                "\($0.id),\($0.startTs),\($0.endTs),\($0.durationSecs),\"\($0.appName)\",\"\($0.windowTitle ?? "")\",\"\($0.categoryName)\",\($0.isAfk)"
-            }.joined(separator: "\n")
-            content = header + rows
+        guard isLive else {
+            daemonActionMessage = StoreError.daemonOffline.localizedDescription
+            return
+        }
+
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        let (from, to) = selectedRange.window()
+        guard let content = try? await client.exportData(format: format, from: from, to: to) else {
+            daemonActionMessage = "Failed to export data from daemon."
+            return
         }
 
         let panel = NSSavePanel()
@@ -230,6 +225,10 @@ final class AppStore: ObservableObject {
     }
 
     private func resolveDaemonBinary() -> URL? {
+        let macosHelper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/time")
+        if FileManager.default.isExecutableFile(atPath: macosHelper.path) {
+            return macosHelper
+        }
         if let bundled = Bundle.main.url(forResource: "time", withExtension: nil),
            FileManager.default.isExecutableFile(atPath: bundled.path) {
             return bundled
@@ -243,30 +242,78 @@ final class AppStore: ObservableObject {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
+    private static func dataDirURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/time")
+    }
+
     func startDaemon() async {
         guard let bin = resolveDaemonBinary() else {
             daemonActionMessage = "Could not locate `time` binary. Run ./scripts/build-macos-app.sh."
             return
         }
+
+        // Ensure any previously detached daemon is stopped first so our direct child owns the port & TCC inheritance
+        await stopDaemonProcessOnly(bin: bin)
+
+        let dataDir = Self.dataDirURL()
+        try? FileManager.default.createDirectory(
+            at: dataDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let logURL = dataDir.appendingPathComponent("time.log")
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
+        let logHandle = try? FileHandle(forWritingTo: logURL)
+        logHandle?.seekToEndOfFile()
+
         let proc = Process()
         proc.executableURL = bin
-        proc.arguments = ["start"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
+        proc.arguments = ["daemon"]
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = logHandle ?? FileHandle.nullDevice
+        proc.standardError = logHandle ?? FileHandle.nullDevice
+
         do {
             try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            daemonActionMessage = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.daemonProcess = proc
+
+            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                if (try? await client.health()) != nil {
+                    break
+                }
+            }
+
             if let discovered = TimeAPIClient.readLocalToken() {
                 apiToken = discovered
             }
-            forceSampleMode = false
+            daemonActionMessage = "Daemon started."
             await refresh()
         } catch {
             daemonActionMessage = "Failed to start daemon: \(error.localizedDescription)"
         }
+    }
+
+    private func stopDaemonProcessOnly(bin: URL) async {
+        if let proc = daemonProcess, proc.isRunning {
+            proc.terminate()
+            for _ in 0..<10 where proc.isRunning {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            daemonProcess = nil
+        }
+
+        let stopProc = Process()
+        stopProc.executableURL = bin
+        stopProc.arguments = ["stop"]
+        stopProc.standardOutput = FileHandle.nullDevice
+        stopProc.standardError = FileHandle.nullDevice
+        try? stopProc.run()
+        stopProc.waitUntilExit()
     }
 
     func stopDaemon() async {
@@ -274,20 +321,20 @@ final class AppStore: ObservableObject {
             daemonActionMessage = "Could not locate `time` binary."
             return
         }
-        let proc = Process()
-        proc.executableURL = bin
-        proc.arguments = ["stop"]
-        let pipe = Pipe()
-        proc.standardOutput = pipe
-        proc.standardError = pipe
-        do {
-            try proc.run()
-            proc.waitUntilExit()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            daemonActionMessage = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
-            await refresh()
-        } catch {
-            daemonActionMessage = "Failed to stop daemon: \(error.localizedDescription)"
+        await stopDaemonProcessOnly(bin: bin)
+        daemonActionMessage = "Daemon stopped."
+        await refresh()
+    }
+
+    func restartDaemon() async {
+        await stopDaemon()
+        await startDaemon()
+    }
+
+    func shutdownManagedDaemon() {
+        if let proc = daemonProcess, proc.isRunning {
+            proc.terminate()
+            daemonProcess = nil
         }
     }
 }

@@ -11,17 +11,7 @@ struct MenuBarPopoverView: View {
             // Header
             HStack {
                 HStack(spacing: 8) {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Color(hex: 0xFFF3D6), TimeTheme.gold, TimeTheme.gold.opacity(0.2)],
-                                center: .topLeading,
-                                startRadius: 1,
-                                endRadius: 12
-                            )
-                        )
-                        .frame(width: 14, height: 14)
-                        .shadow(color: TimeTheme.gold.opacity(0.55), radius: 6)
+                    BrandLogoView(height: 16)
 
                     Text("TIME")
                         .font(.system(size: 12, weight: .bold))
@@ -33,9 +23,9 @@ struct MenuBarPopoverView: View {
 
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(store.isLive ? TimeTheme.emerald : TimeTheme.gold)
+                        .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
                         .frame(width: 6, height: 6)
-                    Text(store.isLive ? "LIVE" : "SAMPLE")
+                    Text(store.isLive ? "LIVE" : "OFFLINE")
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundColor(TimeTheme.textSecondary)
                 }
@@ -49,16 +39,27 @@ struct MenuBarPopoverView: View {
             // Current Active App
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.status.currentAppName ?? "Idle")
+                    Text(store.isLive ? (store.status.currentAppName ?? "Idle") : "Daemon Offline")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(TimeTheme.textPrimary)
-                    Text(
-                        store.isLive
-                        ? (store.status.accessibilityGranted ? "macOS · Window titles active" : "macOS · App-only (grant AX)")
-                        : "Offline preview · Start daemon for live tracking"
-                    )
-                    .font(.system(size: 11))
-                    .foregroundColor(TimeTheme.textSecondary)
+                    if store.isLive && !store.hasEffectiveAccessibility {
+                        Button {
+                            MacPermissions.openAccessibilitySettings()
+                        } label: {
+                            Text("App-only · Grant Accessibility →")
+                                .font(.system(size: 11))
+                                .foregroundColor(TimeTheme.gold)
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text(
+                            store.isLive
+                            ? "macOS · Window titles active"
+                            : "Click Start Daemon to begin tracking"
+                        )
+                        .font(.system(size: 11))
+                        .foregroundColor(TimeTheme.textSecondary)
+                    }
                 }
                 Spacer()
                 Text(Formatters.relativeAge(store.status.lastSampleTs))
@@ -104,31 +105,38 @@ struct MenuBarPopoverView: View {
                     .tracking(1)
                     .foregroundColor(TimeTheme.textMuted)
 
-                let denom = max(1, store.summary.totalActiveSecs)
-                ForEach(store.summary.byCategory.prefix(3)) { cat in
-                    let pct = Int((Double(cat.durationSecs) / Double(denom) * 100.0).rounded())
-                    let filled = max(1, Int((Double(pct) / 100.0 * 14.0).rounded()))
-                    let tone = TimeTheme.toneColor(score: cat.productivityScore)
+                if store.summary.byCategory.isEmpty {
+                    Text(store.isLive ? "No activity recorded in range" : "Start daemon to record activity")
+                        .font(.system(size: 11))
+                        .foregroundColor(TimeTheme.textMuted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    let denom = max(1, store.summary.totalActiveSecs)
+                    ForEach(store.summary.byCategory.prefix(3)) { cat in
+                        let pct = Int((Double(cat.durationSecs) / Double(denom) * 100.0).rounded())
+                        let filled = max(1, Int((Double(pct) / 100.0 * 14.0).rounded()))
+                        let tone = TimeTheme.toneColor(score: cat.productivityScore)
 
-                    HStack(spacing: 8) {
-                        Text(cat.categoryName)
-                            .font(.system(size: 11))
-                            .foregroundColor(TimeTheme.textSecondary)
-                            .frame(width: 92, alignment: .leading)
-                            .lineLimit(1)
+                        HStack(spacing: 8) {
+                            Text(cat.categoryName)
+                                .font(.system(size: 11))
+                                .foregroundColor(TimeTheme.textSecondary)
+                                .frame(width: 92, alignment: .leading)
+                                .lineLimit(1)
 
-                        HStack(spacing: 2) {
-                            ForEach(0..<14, id: \.self) { idx in
-                                RoundedRectangle(cornerRadius: 1)
-                                    .fill(idx < filled ? tone.opacity(0.85) : Color.white.opacity(0.08))
-                                    .frame(height: 8)
+                            HStack(spacing: 2) {
+                                ForEach(0..<14, id: \.self) { idx in
+                                    RoundedRectangle(cornerRadius: 1)
+                                        .fill(idx < filled ? tone.opacity(0.85) : Color.white.opacity(0.08))
+                                        .frame(height: 8)
+                                }
                             }
-                        }
 
-                        Text(Formatters.duration(cat.durationSecs))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(TimeTheme.textPrimary)
-                            .frame(width: 58, alignment: .trailing)
+                            Text(Formatters.duration(cat.durationSecs))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(TimeTheme.textPrimary)
+                                .frame(width: 58, alignment: .trailing)
+                        }
                     }
                 }
             }

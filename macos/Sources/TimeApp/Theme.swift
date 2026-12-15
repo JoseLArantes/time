@@ -1,3 +1,5 @@
+import AppKit
+import ApplicationServices
 import SwiftUI
 
 enum TimeTheme {
@@ -55,5 +57,43 @@ struct ObsidianPanelModifier: ViewModifier {
 extension View {
     func obsidianPanel(cornerRadius: CGFloat = 14, background: Color = TimeTheme.panel) -> some View {
         modifier(ObsidianPanelModifier(cornerRadius: cornerRadius, background: background))
+    }
+}
+
+enum MacPermissions {
+    static func isAccessibilityTrusted() -> Bool {
+        AXIsProcessTrusted()
+    }
+
+    static func openAccessibilitySettings() {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+struct BrandLogoView: View {
+    var height: CGFloat = 20
+
+    private var logoImage: NSImage? {
+        guard let url = Bundle.main.url(forResource: "time_logo", withExtension: "png") else {
+            return nil
+        }
+        return NSImage(contentsOf: url)
+    }
+
+    var body: some View {
+        if let logoImage {
+            Image(nsImage: logoImage)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(height: height)
+        } else {
+            Image(systemName: "timer")
+                .font(.system(size: height * 0.85))
+                .foregroundColor(TimeTheme.gold)
+        }
     }
 }

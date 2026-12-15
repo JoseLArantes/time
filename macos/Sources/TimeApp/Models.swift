@@ -29,6 +29,16 @@ struct StatusResponse: Codable {
         case currentAppName = "current_app_name"
         case uptimeSecs = "uptime_secs"
     }
+
+    static let disconnected = StatusResponse(
+        tracking: false,
+        isAfk: false,
+        isScreenLocked: false,
+        accessibilityGranted: false,
+        lastSampleTs: nil,
+        currentAppName: nil,
+        uptimeSecs: 0
+    )
 }
 
 struct CategorySummary: Codable, Identifiable {
@@ -76,6 +86,16 @@ struct SummaryResponse: Codable {
         case byCategory = "by_category"
         case byApp = "by_app"
     }
+
+    static let empty = SummaryResponse(
+        from: nil,
+        to: nil,
+        totalActiveSecs: 0,
+        totalAfkSecs: 0,
+        productivityPulse: 0,
+        byCategory: [],
+        byApp: []
+    )
 }
 
 struct TimelineEntry: Codable, Identifiable {
@@ -332,78 +352,4 @@ enum Formatters {
     static func scoreShort(_ score: Int) -> String {
         score > 0 ? "+\(score)" : "\(score)"
     }
-}
-
-enum MockData {
-    static let now = Int64(Date().timeIntervalSince1970)
-
-    static let health = HealthResponse(status: "ok", version: "0.1.0", schemaVersion: 1)
-
-    static let status = StatusResponse(
-        tracking: true,
-        isAfk: false,
-        isScreenLocked: false,
-        accessibilityGranted: true,
-        lastSampleTs: now - 3,
-        currentAppName: "Cursor",
-        uptimeSecs: 24_810
-    )
-
-    static let categories: [Category] = [
-        Category(id: 1, name: "Development", productivityScore: 2, color: "#E8B86D"),
-        Category(id: 2, name: "Design", productivityScore: 2, color: "#34D399"),
-        Category(id: 3, name: "Communication", productivityScore: 0, color: "#60A5FA"),
-        Category(id: 4, name: "Browsing", productivityScore: 0, color: "#A78BFA"),
-        Category(id: 5, name: "Entertainment", productivityScore: -2, color: "#E06C75"),
-        Category(id: 6, name: "Uncategorized", productivityScore: 0, color: "#6B7280"),
-    ]
-
-    static let categorizationRules: [CategorizationRule] = [
-        CategorizationRule(id: 1, categoryId: 1, priority: 50, matchField: .appName, matchType: .contains, pattern: "Cursor"),
-        CategorizationRule(id: 2, categoryId: 1, priority: 50, matchField: .bundleId, matchType: .exact, pattern: "com.apple.Terminal"),
-        CategorizationRule(id: 3, categoryId: 2, priority: 40, matchField: .appName, matchType: .contains, pattern: "Figma"),
-        CategorizationRule(id: 4, categoryId: 3, priority: 30, matchField: .appName, matchType: .contains, pattern: "Slack"),
-        CategorizationRule(id: 5, categoryId: 4, priority: 10, matchField: .bundleId, matchType: .exact, pattern: "com.apple.Safari"),
-        CategorizationRule(id: 6, categoryId: 5, priority: 40, matchField: .windowTitle, matchType: .contains, pattern: "YouTube"),
-    ]
-
-    static let privacyRules: [PrivacyRule] = [
-        PrivacyRule(id: 1, action: .redactTitle, matchField: .appName, matchType: .contains, pattern: "1Password"),
-        PrivacyRule(id: 2, action: .redactTitle, matchField: .bundleId, matchType: .exact, pattern: "com.apple.keychainaccess"),
-        PrivacyRule(id: 3, action: .ignore, matchField: .windowTitle, matchType: .contains, pattern: "Private Browsing"),
-        PrivacyRule(id: 4, action: .ignore, matchField: .windowTitle, matchType: .contains, pattern: "Incognito"),
-    ]
-
-    static let summary = SummaryResponse(
-        from: now - 86_400,
-        to: now,
-        totalActiveSecs: 21_420,
-        totalAfkSecs: 3_180,
-        productivityPulse: 84.6,
-        byCategory: [
-            CategorySummary(categoryId: 1, categoryName: "Development", productivityScore: 2, durationSecs: 11_880),
-            CategorySummary(categoryId: 2, categoryName: "Design", productivityScore: 2, durationSecs: 3_960),
-            CategorySummary(categoryId: 3, categoryName: "Communication", productivityScore: 0, durationSecs: 2_640),
-            CategorySummary(categoryId: 4, categoryName: "Browsing", productivityScore: 0, durationSecs: 1_920),
-            CategorySummary(categoryId: 5, categoryName: "Entertainment", productivityScore: -2, durationSecs: 1_020),
-        ],
-        byApp: [
-            AppSummary(appName: "Cursor", bundleId: "com.todesktop.230313mzl4w4u92", durationSecs: 8_240),
-            AppSummary(appName: "Figma", bundleId: "com.figma.Desktop", durationSecs: 3_960),
-            AppSummary(appName: "Terminal", bundleId: "com.apple.Terminal", durationSecs: 3_640),
-            AppSummary(appName: "Slack", bundleId: "com.tinyspeck.slackmacgap", durationSecs: 2_640),
-            AppSummary(appName: "Safari", bundleId: "com.apple.Safari", durationSecs: 1_920),
-        ]
-    )
-
-    static let timeline: [TimelineEntry] = [
-        TimelineEntry(id: 101, startTs: now - 3_200, endTs: now - 40, durationSecs: 3_160, bundleId: "com.todesktop.230313mzl4w4u92", appName: "Cursor", windowTitle: "time — src/api/mod.rs", domain: nil, isAfk: false, categoryId: 1, categoryName: "Development", productivityScore: 2),
-        TimelineEntry(id: 100, startTs: now - 4_520, endTs: now - 3_200, durationSecs: 1_320, bundleId: "com.apple.Terminal", appName: "Terminal", windowTitle: "cargo test — zsh", domain: nil, isAfk: false, categoryId: 1, categoryName: "Development", productivityScore: 2),
-        TimelineEntry(id: 99, startTs: now - 5_900, endTs: now - 4_520, durationSecs: 1_380, bundleId: "com.figma.Desktop", appName: "Figma", windowTitle: "TIME Control Plane — Dark Telemetry", domain: nil, isAfk: false, categoryId: 2, categoryName: "Design", productivityScore: 2),
-        TimelineEntry(id: 98, startTs: now - 6_380, endTs: now - 5_900, durationSecs: 480, bundleId: "com.1password.1password", appName: "1Password", windowTitle: nil, domain: nil, isAfk: false, categoryId: 6, categoryName: "Uncategorized", productivityScore: 0),
-        TimelineEntry(id: 97, startTs: now - 7_700, endTs: now - 6_380, durationSecs: 1_320, bundleId: "com.tinyspeck.slackmacgap", appName: "Slack", windowTitle: "#engineering — Time", domain: nil, isAfk: false, categoryId: 3, categoryName: "Communication", productivityScore: 0),
-        TimelineEntry(id: 96, startTs: now - 8_720, endTs: now - 7_700, durationSecs: 1_020, bundleId: "com.apple.Safari", appName: "Safari", windowTitle: "docs.rs/axum — Router", domain: nil, isAfk: false, categoryId: 4, categoryName: "Browsing", productivityScore: 0),
-        TimelineEntry(id: 95, startTs: now - 9_620, endTs: now - 8_720, durationSecs: 900, bundleId: nil, appName: "Idle", windowTitle: nil, domain: nil, isAfk: true, categoryId: 6, categoryName: "Uncategorized", productivityScore: 0),
-        TimelineEntry(id: 94, startTs: now - 10_640, endTs: now - 9_620, durationSecs: 1_020, bundleId: "com.spotify.client", appName: "Spotify", windowTitle: "YouTube — Lo-fi Coding Session", domain: nil, isAfk: false, categoryId: 5, categoryName: "Entertainment", productivityScore: -2),
-    ]
 }
