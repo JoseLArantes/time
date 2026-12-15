@@ -1,44 +1,82 @@
 import Foundation
 import TimeCore
 
-enum APIError: LocalizedError {
-    case invalidURL
-    case http(Int, String)
+enum DaemonRuntimeError: LocalizedError {
+    case binaryNotFound
 
     var errorDescription: String? {
         switch self {
-        case .invalidURL: return "Invalid daemon URL"
-        case .http(let code, let message): return "HTTP \(code): \(message)"
+        case .binaryNotFound:
+            return "Could not locate `time` binary. Run ./scripts/build-macos-app.sh."
         }
     }
 }
 
-final class TimeAPIClient {
-    private let baseURL: String
-    private let token: String
+/// Deep adapter owning a single reusable URLSession, token discovery, and child-process supervision.
+final class LocalDaemonRuntime: DaemonClient {
+    private var baseURL: String
+    private var token: String
     private let session: URLSession
+    private var daemonProcess: Process?
 
-    init(baseURL: String, token: String) {
-        self.baseURL = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    init(baseURL: String = "http://127.0.0.1:5600", token: String = "") {
+        self.baseURL = Self.normalizeBaseURL(baseURL)
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 4
         self.session = URLSession(configuration: config)
     }
 
-    static func defaultTokenPath() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/time/api_token")
+    deinit {
+        session.invalidateAndCancel()
     }
 
-    static func readLocalToken() -> String? {
-        let url = defaultTokenPath()
+    private static func normalizeBaseURL(_ url: String) -> String {
+        url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
+    func updateConnection(baseURL: String, token: String) {
+        self.baseURL = Self.normalizeBaseURL(baseURL)
+        self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasDaemonBinary: Bool {
+        resolveDaemonBinary() != nil
+    }
+
+    private static func dataDirURL() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/time")
+    }
+
+    func readLocalToken() -> String? {
+        let url = Self.dataDirURL().appendingPathComponent("api_token")
         guard let raw = try? String(contentsOf: url, encoding: .utf8) else {
             return nil
         }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
+
+    private func resolveDaemonBinary() -> URL? {
+        let macosHelper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/time")
+        if FileManager.default.isExecutableFile(atPath: macosHelper.path) {
+            return macosHelper
+        }
+        if let bundled = Bundle.main.url(forResource: "time", withExtension: nil),
+           FileManager.default.isExecutableFile(atPath: bundled.path) {
+            return bundled
+        }
+        let cwd = FileManager.default.currentDirectoryPath
+        let candidates = [
+            URL(fileURLWithPath: cwd).appendingPathComponent("target/release/time"),
+            URL(fileURLWithPath: cwd).appendingPathComponent("../target/release/time"),
+            URL(fileURLWithPath: "/usr/local/bin/time"),
+        ]
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
+    // MARK: - HTTP Transport
 
     private func request<T: Decodable>(
         _ path: String,
@@ -168,6 +206,83 @@ final class TimeAPIClient {
             throw APIError.http((response as? HTTPURLResponse)?.statusCode ?? 0, "Export failed")
         }
         return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    // MARK: - Daemon Child-Process Supervision
+
+    func startDaemonProcess() async throws -> String? {
+        guard let bin = resolveDaemonBinary() else {
+            throw DaemonRuntimeError.binaryNotFound
+        }
+
+        // Ensure any previously detached daemon is stopped first so our direct child owns the port & TCC inheritance.
+        await stopDaemonProcessWith(bin: bin)
+
+        let dataDir = Self.dataDirURL()
+        try? FileManager.default.createDirectory(
+            at: dataDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let logURL = dataDir.appendingPathComponent("time.log")
+        if !FileManager.default.fileExists(atPath: logURL.path) {
+            FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        }
+        let logHandle = try? FileHandle(forWritingTo: logURL)
+        logHandle?.seekToEndOfFile()
+
+        let proc = Process()
+        proc.executableURL = bin
+        proc.arguments = ["daemon"]
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = logHandle ?? FileHandle.nullDevice
+        proc.standardError = logHandle ?? FileHandle.nullDevice
+
+        try proc.run()
+        self.daemonProcess = proc
+
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if (try? await health()) != nil {
+                break
+            }
+        }
+
+        if let discovered = readLocalToken() {
+            self.token = discovered
+            return discovered
+        }
+        return nil
+    }
+
+    func stopDaemonProcess() async {
+        guard let bin = resolveDaemonBinary() else { return }
+        await stopDaemonProcessWith(bin: bin)
+    }
+
+    private func stopDaemonProcessWith(bin: URL) async {
+        if let proc = daemonProcess, proc.isRunning {
+            proc.terminate()
+            for _ in 0..<10 where proc.isRunning {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            daemonProcess = nil
+        }
+
+        let stopProc = Process()
+        stopProc.executableURL = bin
+        stopProc.arguments = ["stop"]
+        stopProc.standardOutput = FileHandle.nullDevice
+        stopProc.standardError = FileHandle.nullDevice
+        try? stopProc.run()
+        stopProc.waitUntilExit()
+    }
+
+    func shutdownManagedDaemon() {
+        if let proc = daemonProcess, proc.isRunning {
+            proc.terminate()
+            daemonProcess = nil
+        }
     }
 }
 

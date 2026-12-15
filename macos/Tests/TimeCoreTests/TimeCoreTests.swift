@@ -124,4 +124,76 @@ final class TimeCoreTests: XCTestCase {
         XCTAssertEqual(Formatters.duration(3_665), "1h 01m")
         XCTAssertEqual(Formatters.currency(125.5, symbol: "$"), "$125.50")
     }
+
+    func testDaemonClientSeamSupportsFakeAdapter() async throws {
+        let client = FakeDaemonClient()
+        client.updateConnection(baseURL: "http://127.0.0.1:5601", token: "test-token")
+        XCTAssertEqual(client.lastBaseURL, "http://127.0.0.1:5601")
+        XCTAssertEqual(client.lastToken, "test-token")
+
+        let tl = try await client.timeline(from: 100, to: 200)
+        XCTAssertEqual(tl.count, 1)
+        XCTAssertEqual(client.lastTimelineLimit, 250)
+
+        let timer = try await client.getTimer()
+        XCTAssertNil(timer.active)
+        XCTAssertEqual(client.lastTimerLimit, 100)
+    }
+}
+
+private final class FakeDaemonClient: DaemonClient {
+    var hasDaemonBinary: Bool = false
+    var lastBaseURL: String = ""
+    var lastToken: String = ""
+    var lastTimelineLimit: Int = 0
+    var lastTimerLimit: Int = 0
+
+    func updateConnection(baseURL: String, token: String) {
+        lastBaseURL = baseURL
+        lastToken = token
+    }
+
+    func readLocalToken() -> String? { "local-token" }
+    func health() async throws -> HealthResponse { HealthResponse(status: "ok", version: "0.1.0", schemaVersion: 3) }
+    func status() async throws -> StatusResponse { .disconnected }
+    func summary(from: Int64, to: Int64) async throws -> SummaryResponse { .empty }
+    func timeline(from: Int64, to: Int64, limit: Int) async throws -> [TimelineEntry] {
+        lastTimelineLimit = limit
+        return [
+            TimelineEntry(
+                id: 1, startTs: from, endTs: to, durationSecs: to - from,
+                bundleId: nil, appName: "Zed", windowTitle: "AppStore.swift",
+                domain: nil, isAfk: false, categoryId: 1, categoryName: "Engineering", productivityScore: 2
+            )
+        ]
+    }
+    func listCategories() async throws -> [TimeCore.Category] { [] }
+    func createCategory(_ payload: NewCategory) async throws -> TimeCore.Category {
+        TimeCore.Category(id: 1, name: payload.name, productivityScore: payload.productivityScore, color: payload.color)
+    }
+    func deleteCategory(id: Int64) async throws {}
+    func listRules() async throws -> RulesListResponse { RulesListResponse(categorizationRules: [], privacyRules: []) }
+    func createCategorizationRule(_ payload: NewCategorizationRule) async throws {}
+    func deleteCategorizationRule(id: Int64) async throws {}
+    func createPrivacyRule(_ payload: NewPrivacyRule) async throws {}
+    func deletePrivacyRule(id: Int64) async throws {}
+    func getTimer(from: Int64?, to: Int64?, limit: Int) async throws -> TimerListResponse {
+        lastTimerLimit = limit
+        return TimerListResponse(active: nil, entries: [])
+    }
+    func startTimer(description: String, categoryId: Int64?) async throws -> ManualEntry {
+        ManualEntry(id: 1, description: description, categoryId: categoryId, categoryName: nil, categoryColor: nil, startTs: 100, endTs: nil, durationSecs: 0)
+    }
+    func stopTimer() async throws -> StopTimerResponse { StopTimerResponse(stopped: nil) }
+    func createManualEntry(_ payload: CreateManualEntryPayload) async throws -> ManualEntry {
+        ManualEntry(id: 1, description: payload.description, categoryId: payload.categoryId, categoryName: nil, categoryColor: nil, startTs: payload.startTs, endTs: payload.endTs, durationSecs: payload.endTs - payload.startTs)
+    }
+    func updateManualEntry(id: Int64, payload: UpdateManualEntryPayload) async throws -> ManualEntry {
+        ManualEntry(id: id, description: payload.description, categoryId: payload.categoryId, categoryName: nil, categoryColor: nil, startTs: payload.startTs ?? 0, endTs: payload.endTs, durationSecs: 0)
+    }
+    func deleteManualEntry(id: Int64) async throws {}
+    func exportData(format: String, from: Int64, to: Int64) async throws -> String { "" }
+    func startDaemonProcess() async throws -> String? { nil }
+    func stopDaemonProcess() async {}
+    func shutdownManagedDaemon() {}
 }

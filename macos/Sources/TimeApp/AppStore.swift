@@ -48,9 +48,9 @@ final class AppStore: ObservableObject {
     @Published var connectionError: String?
     @Published var daemonActionMessage: String?
 
+    private let runtime: DaemonClient
     private var pollTimer: Timer?
     private var tickTimer: Timer?
-    private var daemonProcess: Process?
     private var autoRestartedForAx = false
     private var activeObserver: NSObjectProtocol?
 
@@ -59,13 +59,18 @@ final class AppStore: ObservableObject {
         static let apiToken = "time_api_token"
     }
 
-    init() {
+    init(runtime: DaemonClient = LocalDaemonRuntime()) {
+        self.runtime = runtime
         let ud = UserDefaults.standard
-        self.apiURL = ud.string(forKey: DefaultsKey.apiURL) ?? "http://127.0.0.1:5600"
+        let initialURL = ud.string(forKey: DefaultsKey.apiURL) ?? "http://127.0.0.1:5600"
         let savedToken = ud.string(forKey: DefaultsKey.apiToken)
-        self.apiToken = (savedToken?.isEmpty == false ? savedToken : nil)
-            ?? TimeAPIClient.readLocalToken()
+        let initialToken = (savedToken?.isEmpty == false ? savedToken : nil)
+            ?? runtime.readLocalToken()
             ?? ""
+
+        self.apiURL = initialURL
+        self.apiToken = initialToken
+        runtime.updateConnection(baseURL: initialURL, token: initialToken)
 
         Task { await bootstrapOnLaunch() }
         startPolling()
@@ -93,7 +98,7 @@ final class AppStore: ObservableObject {
 
     private func bootstrapOnLaunch() async {
         await refresh()
-        if !isLive, resolveDaemonBinary() != nil {
+        if !isLive, runtime.hasDaemonBinary {
             await startDaemon()
         }
     }
@@ -108,7 +113,7 @@ final class AppStore: ObservableObject {
         appAccessibilityGranted = AXIsProcessTrusted()
 
         if apiToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let discovered = TimeAPIClient.readLocalToken() {
+           let discovered = runtime.readLocalToken() {
             apiToken = discovered
         }
 
@@ -118,17 +123,17 @@ final class AppStore: ObservableObject {
             return
         }
 
-        let client = TimeAPIClient(baseURL: apiURL, token: trimmedToken)
+        runtime.updateConnection(baseURL: apiURL, token: trimmedToken)
         let (from, to) = selectedRange.window()
 
         do {
-            async let h = client.health()
-            async let st = client.status()
-            async let sum = client.summary(from: from, to: to)
-            async let tl = client.timeline(from: from, to: to)
-            async let cats = client.listCategories()
-            async let rules = client.listRules()
-            async let timerResp = client.getTimer()
+            async let h = runtime.health()
+            async let st = runtime.status()
+            async let sum = runtime.summary(from: from, to: to)
+            async let tl = runtime.timeline(from: from, to: to)
+            async let cats = runtime.listCategories()
+            async let rules = runtime.listRules()
+            async let timerResp = runtime.getTimer()
 
             let (healthVal, statusVal, sumVal, tlVal, catsVal, rulesVal, timerVal) =
                 try await (h, st, sum, tl, cats, rules, timerResp)
@@ -192,6 +197,7 @@ final class AppStore: ObservableObject {
 
         apiURL = url
         apiToken = token
+        runtime.updateConnection(baseURL: url, token: token)
 
         await refresh()
         return isLive
@@ -199,43 +205,37 @@ final class AppStore: ObservableObject {
 
     func createCategory(name: String, score: Int, color: String?) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        _ = try await client.createCategory(NewCategory(name: name, productivityScore: score, color: color))
+        _ = try await runtime.createCategory(NewCategory(name: name, productivityScore: score, color: color))
         await refresh()
     }
 
     func deleteCategory(id: Int64) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.deleteCategory(id: id)
+        try await runtime.deleteCategory(id: id)
         await refresh()
     }
 
     func createCategorizationRule(_ payload: NewCategorizationRule) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.createCategorizationRule(payload)
+        try await runtime.createCategorizationRule(payload)
         await refresh()
     }
 
     func deleteCategorizationRule(id: Int64) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.deleteCategorizationRule(id: id)
+        try await runtime.deleteCategorizationRule(id: id)
         await refresh()
     }
 
     func createPrivacyRule(_ payload: NewPrivacyRule) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.createPrivacyRule(payload)
+        try await runtime.createPrivacyRule(payload)
         await refresh()
     }
 
     func deletePrivacyRule(id: Int64) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.deletePrivacyRule(id: id)
+        try await runtime.deletePrivacyRule(id: id)
         await refresh()
     }
 
@@ -244,8 +244,7 @@ final class AppStore: ObservableObject {
             await startDaemon()
         }
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        let started = try await client.startTimer(description: description, categoryId: categoryId)
+        let started = try await runtime.startTimer(description: description, categoryId: categoryId)
         activeTimer = started
         nowEpoch = Int64(Date().timeIntervalSince1970)
         syncTickTimer()
@@ -254,8 +253,7 @@ final class AppStore: ObservableObject {
 
     func stopTimer() async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        _ = try await client.stopTimer()
+        _ = try await runtime.stopTimer()
         activeTimer = nil
         syncTickTimer()
         await refresh()
@@ -270,8 +268,7 @@ final class AppStore: ObservableObject {
             await startDaemon()
         }
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        _ = try await client.createManualEntry(
+        _ = try await runtime.createManualEntry(
             CreateManualEntryPayload(description: description, categoryId: categoryId, startTs: startTs, endTs: endTs)
         )
         await refresh()
@@ -279,8 +276,7 @@ final class AppStore: ObservableObject {
 
     func updateManualEntry(id: Int64, description: String, categoryId: Int64?, startTs: Int64? = nil, endTs: Int64? = nil) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        _ = try await client.updateManualEntry(
+        _ = try await runtime.updateManualEntry(
             id: id,
             payload: UpdateManualEntryPayload(description: description, categoryId: categoryId, startTs: startTs, endTs: endTs)
         )
@@ -289,8 +285,7 @@ final class AppStore: ObservableObject {
 
     func deleteManualEntry(id: Int64) async throws {
         guard isLive else { throw StoreError.daemonOffline }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-        try await client.deleteManualEntry(id: id)
+        try await runtime.deleteManualEntry(id: id)
         await refresh()
     }
 
@@ -300,9 +295,8 @@ final class AppStore: ObservableObject {
             return
         }
 
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
         let (from, to) = selectedRange.window()
-        guard let content = try? await client.exportData(format: format, from: from, to: to) else {
+        guard let content = try? await runtime.exportData(format: format, from: from, to: to) else {
             daemonActionMessage = "Failed to export data from daemon."
             return
         }
@@ -315,71 +309,9 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func resolveDaemonBinary() -> URL? {
-        let macosHelper = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/time")
-        if FileManager.default.isExecutableFile(atPath: macosHelper.path) {
-            return macosHelper
-        }
-        if let bundled = Bundle.main.url(forResource: "time", withExtension: nil),
-           FileManager.default.isExecutableFile(atPath: bundled.path) {
-            return bundled
-        }
-        let cwd = FileManager.default.currentDirectoryPath
-        let candidates = [
-            URL(fileURLWithPath: cwd).appendingPathComponent("target/release/time"),
-            URL(fileURLWithPath: cwd).appendingPathComponent("../target/release/time"),
-            URL(fileURLWithPath: "/usr/local/bin/time"),
-        ]
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
-    }
-
-    private static func dataDirURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/time")
-    }
-
     func startDaemon() async {
-        guard let bin = resolveDaemonBinary() else {
-            daemonActionMessage = "Could not locate `time` binary. Run ./scripts/build-macos-app.sh."
-            return
-        }
-
-        // Ensure any previously detached daemon is stopped first so our direct child owns the port & TCC inheritance
-        await stopDaemonProcessOnly(bin: bin)
-
-        let dataDir = Self.dataDirURL()
-        try? FileManager.default.createDirectory(
-            at: dataDir,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        let logURL = dataDir.appendingPathComponent("time.log")
-        if !FileManager.default.fileExists(atPath: logURL.path) {
-            FileManager.default.createFile(atPath: logURL.path, contents: nil)
-        }
-        let logHandle = try? FileHandle(forWritingTo: logURL)
-        logHandle?.seekToEndOfFile()
-
-        let proc = Process()
-        proc.executableURL = bin
-        proc.arguments = ["daemon"]
-        proc.standardInput = FileHandle.nullDevice
-        proc.standardOutput = logHandle ?? FileHandle.nullDevice
-        proc.standardError = logHandle ?? FileHandle.nullDevice
-
         do {
-            try proc.run()
-            self.daemonProcess = proc
-
-            let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
-            for _ in 0..<20 {
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                if (try? await client.health()) != nil {
-                    break
-                }
-            }
-
-            if let discovered = TimeAPIClient.readLocalToken() {
+            if let discovered = try await runtime.startDaemonProcess() {
                 apiToken = discovered
             }
             daemonActionMessage = "Daemon started."
@@ -389,30 +321,12 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func stopDaemonProcessOnly(bin: URL) async {
-        if let proc = daemonProcess, proc.isRunning {
-            proc.terminate()
-            for _ in 0..<10 where proc.isRunning {
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            daemonProcess = nil
-        }
-
-        let stopProc = Process()
-        stopProc.executableURL = bin
-        stopProc.arguments = ["stop"]
-        stopProc.standardOutput = FileHandle.nullDevice
-        stopProc.standardError = FileHandle.nullDevice
-        try? stopProc.run()
-        stopProc.waitUntilExit()
-    }
-
     func stopDaemon() async {
-        guard let bin = resolveDaemonBinary() else {
+        guard runtime.hasDaemonBinary else {
             daemonActionMessage = "Could not locate `time` binary."
             return
         }
-        await stopDaemonProcessOnly(bin: bin)
+        await runtime.stopDaemonProcess()
         daemonActionMessage = "Daemon stopped."
         await refresh()
     }
@@ -423,10 +337,7 @@ final class AppStore: ObservableObject {
     }
 
     func shutdownManagedDaemon() {
-        if let proc = daemonProcess, proc.isRunning {
-            proc.terminate()
-            daemonProcess = nil
-        }
+        runtime.shutdownManagedDaemon()
     }
 
     func fetchReportData(from: Int64, to: Int64) async -> (
@@ -437,11 +348,10 @@ final class AppStore: ObservableObject {
         guard isLive else {
             return (.empty, [], [])
         }
-        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
         do {
-            async let sum = client.summary(from: from, to: to)
-            async let tl = client.timeline(from: from, to: to, limit: 2000)
-            async let tm = client.getTimer(from: from, to: to, limit: 500)
+            async let sum = runtime.summary(from: from, to: to)
+            async let tl = runtime.timeline(from: from, to: to, limit: 2000)
+            async let tm = runtime.getTimer(from: from, to: to, limit: 500)
             let (s, t, m) = try await (sum, tl, tm)
             return (s, t, m.entries)
         } catch {
