@@ -2,15 +2,16 @@
 
 ## What is Time?
 
-Time is a local-first time tracker for your computer. It runs quietly as a background daemon, records how time is spent across applications and windows, and exposes the data through a secure local REST API for any frontend or CLI.
+Time is a local-first time tracker for your computer. It runs quietly as a background daemon, records how time is spent across applications and windows, supports Toggl-style manual time tracking from the menu bar, and exposes everything through a secure local REST API and native macOS app.
 
-Inspired by RescueTime and built entirely in Rust, it is designed to be fast, low-resource, reliable, and private by default.
+Inspired by RescueTime and Toggl, and built in Rust + SwiftUI, it is designed to be fast, low-resource, reliable, and private by default.
 
 ## Key Highlights
 
-- **Local-First & Private**: All activity data stays on your machine in SQLite—no cloud uploads, no telemetry, and configurable ignore/redaction rules.
-- **Low Resource Footprint**: Event-driven tracking and interval merging keep CPU and memory usage minimal.
-- **Accurate Active Time**: Handles idle/AFK detection, screen lock, and system sleep/wake cleanly.
+- **Local-First & Private**: All activity data stays on your machine in SQLite—no cloud uploads, no telemetry, and pre-persistence ignore/redaction rules.
+- **Automatic + Manual Tracking**: Automatic app/window tracking paired with a low-friction Toggl-style timer in the macOS menu bar and Control Plane.
+- **Pre-Seeded macOS Catalog**: Ships with a 16-category taxonomy, productivity weights (`-2` to `+2`), and rules for common macOS dev, design, and web tools.
+- **Low Resource Footprint**: Interval merging and size-optimized release builds (`~8.7 MB` total for `Time.app` including the bundled Rust daemon).
 - **Secure Local REST API**: Binds to `127.0.0.1` with bearer token authentication and strict CORS protection.
 
 ## Release 1

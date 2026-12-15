@@ -2,9 +2,25 @@
 
 ## Vision & Positioning
 
-**Time** is a local-first, privacy-by-design, ultra-lightweight time tracker built in Rust. Inspired by RescueTime, it runs silently as a background daemon, records where time is spent on your computer, and serves structured activity data over a secure local REST API for any frontend or CLI to consume.
+**Time** is a local-first, privacy-by-design, ultra-lightweight time tracker built in Rust with a native macOS menu bar app (`Time.app`). Combining **RescueTime-style automatic activity tracking** with **Toggl-style manual time tracking**, it runs silently in the background, stores all data locally in SQLite, and serves both automatic spans and manual entries over a secure local REST API.
 
 Unlike cloud-first trackers, Time keeps 100% of your behavioral data on your machine, consumes minimal CPU and memory, and separates data collection from presentation.
+
+---
+
+## Current Product Stage (v0.1.0 — Release 1 Implemented)
+
+Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7 MB` total, bundling both the `~5.3 MB` Rust `time` daemon and the `~2.3 MB` native SwiftUI `TimeApp`):
+
+- **Rust Background Daemon & CLI (`time`)**:
+  - Live frontmost app detection via CoreGraphics (`CGWindowListCopyWindowInfo` + `NSRunningApplication`), HID idle detection, screen-lock detection, and `AXUIElement` window-title capture with graceful app-only fallback.
+  - Pre-persistence privacy filtering (`ignore` and `redact_title`), interval merging, and SQLite WAL storage (`schema_version = 3`).
+  - Embedded 16-category macOS seed catalog (`src/storage/seed_catalog.tsv`) with productivity weights (`-2` to `+2`), `bundle_id` rules, `app_name` fallbacks, and browser `window_title` heuristics.
+  - Secure `127.0.0.1:5600` REST API (`/api/v1/*`) with `0600` bearer token auth, strict CORS, and manual timer endpoints (`/api/v1/timer/*`).
+- **Native macOS Menu Bar App (`Time.app`, SwiftUI + AppKit)**:
+  - Runs as a top menu bar icon (`LSUIElement = true`) with a live `HH:MM:SS` timer readout when a manual timer is active.
+  - **Menu Bar Popover**: Quick Toggl-style `"What are you working on?"` input, 1-click start/stop/resume, active app & Accessibility status, today's Active Time & Pulse, and top 3 categories.
+  - **Activity Control Plane Window**: Responsive dark obsidian + champagne-gold desktop UI with **Overview** (Activity Flow canvas, KPI strip, area chart, category shares, recent spans), **Timer** (daily grouped entries, 1-click category pills, inline description edit, Toggl-style start/end/date popover, manual entry logging), **Timeline** (filters + JSON/CSV export), **Categories**, **Rules & Privacy**, and **Settings**.
 
 ---
 
@@ -15,21 +31,21 @@ Unlike cloud-first trackers, Time keeps 100% of your behavioral data on your mac
    - Configurable ignore and redaction rules (e.g., drop or mask private browsing windows, password managers, or sensitive title patterns before persistence).
 
 2. **Low Resource Footprint**
-   - Event-driven macOS workspace/notification listeners paired with a lightweight heartbeat, rather than aggressive polling.
-   - Interval merging: consecutive heartbeats in the same active context extend the current span instead of writing redundant rows.
+   - Lightweight heartbeat and interval merging: consecutive samples in the same active context extend the current span instead of writing redundant rows.
+   - Size-optimized release binary (`strip = true`, `lto = "thin"`, `codegen-units = 1`).
 
 3. **Accuracy & Reliability**
-   - True active-time tracking via idle/AFK detection, screen-lock detection, and system sleep/wake handling.
+   - True active-time tracking via HID idle/AFK detection and screen-lock detection.
    - Crash-safe persistence using SQLite WAL mode so unexpected reboots or force-quits do not corrupt history.
-   - Graceful degradation when optional OS permissions (such as macOS Accessibility for window titles) are not granted.
+   - Graceful degradation when macOS Accessibility permission is not granted.
 
 4. **Retroactive Categorization**
    - Raw activity spans are stored independently of category assignments.
-   - Categorization rules and productivity scores (`-2` to `+2`) are evaluated flexibly at query/aggregation time (or via fast re-indexing), so updating a rule immediately updates historical reports.
+   - Categorization rules and productivity scores (`-2` to `+2`) are evaluated at query/aggregation time, so updating a rule immediately updates historical reports.
 
 5. **Secure Local API**
    - Binds strictly to `127.0.0.1` (never `0.0.0.0` by default).
-   - Protected by a per-installation bearer token and strict CORS rules to prevent arbitrary websites in a browser from snooping on localhost activity data.
+   - Protected by a per-installation bearer token (`0600`) and strict CORS rules to prevent arbitrary browser tabs from reading localhost activity data.
 
 ---
 
@@ -46,35 +62,23 @@ Unlike cloud-first trackers, Time keeps 100% of your behavioral data on your mac
 
 ## Release Roadmap
 
-### Release 1 — macOS MVP
-- **Background Daemon**: Managed via `launchd` (`LaunchAgent`) with clean start/stop/restart lifecycle.
-- **macOS Activity Collection**:
-  - Active application (`bundle_id`, `app_name`).
-  - Active window title via macOS Accessibility APIs, with automatic fallback to app-only tracking if Accessibility permission is not granted.
-- **Idle, Lock & Sleep Accuracy**:
-  - Configurable AFK/idle threshold (e.g., default 120s of no HID input).
-  - Automatic span closure on screen lock, fast-user-switch, or system sleep.
-- **Local Storage & Interval Merging**:
-  - SQLite database with WAL mode, schema migrations, and automatic interval merging.
-- **Categorization & Productivity Scoring**:
-  - Default categories and a 5-point productivity scale (`-2` Very Distracting to `+2` Very Productive).
-  - User-defined rules matching `bundle_id`, `app_name`, or `window_title` (substring/regex).
-- **Privacy Controls**:
-  - Ignore rules (do not record) and redaction rules (record app time without `window_title`).
-- **Secure Local REST API (`/api/v1/...`)**:
-  - Health, daemon status, summary aggregations, timeline spans, raw events, category/rule CRUD, and JSON/CSV export.
-- **CLI**:
-  - `time start`, `time stop`, `time status`, `time doctor` (checks permissions, DB health, `launchd`, and API reachability), and `time export`.
+### Release 1 — macOS MVP (`Implemented`)
+- **Background Daemon & Bundled App**: Direct child-process management from `Time.app` (for macOS TCC Accessibility inheritance) plus CLI `launchd` (`LaunchAgent`) support.
+- **macOS Activity Collection**: CoreGraphics + `NSRunningApplication` active app detection and `AXUIElement` window titles with app-only fallback.
+- **Idle & Lock Accuracy**: Configurable AFK/idle threshold (default 120s) and automatic screen-lock detection.
+- **Local Storage & Seed Catalog**: SQLite WAL (`v3`), interval merging, and 16-category macOS seed catalog (`seed_catalog.tsv`).
+- **Toggl-Style Manual Time Tracking**: Menu bar quick timer + Control Plane `Timer` view with inline editing and date/time popover.
+- **Categorization, Privacy & Exports**: Priority-ordered rules, pre-persistence redaction/ignore, `/api/v1/*` REST API, CLI (`start`, `stop`, `status`, `doctor`, `export`), and JSON/CSV export.
 
 ### Release 2 — Rich Context & Insights
 - Opt-in browser domain/URL extraction (without full page content).
-- Live Server-Sent Events (SSE) stream for real-time frontend updates.
+- Live Server-Sent Events (SSE) stream for real-time updates.
 - Focus goals, daily targets, and streak tracking.
 - Optional media/call-aware idle suppression (e.g., avoid marking video calls or presentations as AFK).
-- Interactive OpenAPI documentation for frontend developers.
+- Interactive OpenAPI documentation.
 
 ### Release 3 — Cross-Platform & Ecosystem
-- Linux (Wayland & X11) and Windows collectors behind the shared platform abstraction.
+- Linux (Wayland & X11) and Windows collectors behind the shared `PlatformWatcher` trait.
 - IDE / Git repository / project-level context detection.
 - Optional end-to-end encrypted sync between user-owned devices.
 
@@ -83,6 +87,5 @@ Unlike cloud-first trackers, Time keeps 100% of your behavioral data on your mac
 ## Release 1 Non-Goals
 
 - Cloud sync, user accounts, or hosted dashboards.
-- Built-in GUI frontend (Time provides the daemon and REST API; frontends are separate consumers).
 - Linux and Windows support.
 - AI/LLM-based automatic categorization.

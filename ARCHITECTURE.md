@@ -2,29 +2,23 @@
 
 ## System Overview
 
-Time is structured as a single Rust binary providing both the background tracking daemon (with embedded REST API server) and a lightweight CLI for lifecycle management, diagnostics, and exports.
+Time consists of a lightweight Rust tracking daemon/CLI (`time`) and a native macOS menu bar application (`Time.app` / `TimeApp`). When launched from `Time.app`, the SwiftUI app spawns the bundled `Contents/MacOS/time daemon` directly as a child process so macOS TCC Accessibility permissions are inherited cleanly, and communicates over the local REST API (`127.0.0.1:5600`).
 
 ```mermaid
 flowchart LR
     Collector["macOS PlatformWatcher"] --> Pipeline["Event Pipeline (Idle/Lock Filter, Privacy Redactor, Interval Merger)"]
-    Pipeline --> Storage["SQLite (WAL)"]
+    Pipeline --> Storage["SQLite (WAL, v3)"]
     Storage --> Rules["Rule & Aggregation Engine"]
     Rules --> API["Local REST API (127.0.0.1)"]
-    API --> Consumers["Frontend / CLI"]
+    API --> Consumers["Time.app (Menu Bar + Control Plane) / CLI"]
 ```
 
 ---
 
-## Recommended Stack (Release 1)
+## Stack (Release 1)
 
-- **Language**: Rust (stable, 2021 or 2024 edition)
-- **Async Runtime**: `tokio`
-- **HTTP / REST API**: `axum` + `tower-http` (CORS, tracing, timeouts)
-- **Database**: SQLite via `rusqlite` or `sqlx` (compiled with bundled SQLite, WAL mode enabled)
-- **Configuration**: `serde` + `toml`
-- **Logging**: `tracing` + `tracing-subscriber`
-- **CLI**: `clap`
-- **macOS Integration**: `objc2` / CoreGraphics / Accessibility (`AXUIElement`) bindings isolated behind a platform trait
+- **Daemon & API (Rust)**: `tokio`, `axum` + `tower-http` (CORS, timeouts), `rusqlite` (bundled SQLite, WAL mode), `serde` + `toml`, `tracing`, `clap`, `thiserror`, `anyhow`, `regex`, and direct C/ObjC FFI (`CoreGraphics`, `ApplicationServices`, `AppKit`, `CoreFoundation`) isolated behind `PlatformWatcher`.
+- **Native macOS UI (Swift)**: SwiftUI + AppKit (`macOS 13+`, `MenuBarExtra` with `LSUIElement = true`), `URLSession` async API client, and native `NSSavePanel` exports.
 
 ---
 
@@ -35,15 +29,22 @@ A single Cargo binary crate keeps builds fast and deployment simple in Release 1
 ```text
 src/
 ├── main.rs            # CLI entrypoint and daemon bootstrap
-├── cli/               # Subcommands: start, stop, status, doctor, export
-├── config/            # Config loading, defaults, paths, token management
+├── lib.rs             # Library root
+├── error.rs           # Structured thiserror domain/API errors
+├── cli/               # Subcommands: daemon, start, stop, status, doctor, export
+├── config/            # Config loading, defaults, 0700/0600 paths, token management
 ├── collector/
 │   ├── mod.rs         # PlatformWatcher trait & OS-agnostic ActivitySample
-│   └── macos.rs       # NSWorkspace, HID idle, screen lock/sleep, AXUIElement
+│   └── macos.rs       # CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
 ├── pipeline/          # Idle/lock filter, privacy redactor, interval merger
-├── storage/           # SQLite pool/connection, migrations, span queries
-├── rules/             # Category & productivity rule matching + aggregation
-└── api/               # Axum router, auth middleware, CORS, v1 handlers
+├── storage/
+│   ├── mod.rs         # SQLite WAL, v1–v3 migrations, span/category/rule/manual_entry CRUD
+│   └── seed_catalog.tsv # Embedded 16-category macOS seed catalog (include_str!)
+├── rules/             # Category & productivity rule matching + pre-persistence privacy
+└── api/               # Axum router, bearer auth middleware, CORS, v1 handlers
+
+macos/Sources/TimeApp/ # Native SwiftUI + AppKit menu bar app & Control Plane
+scripts/build-macos-app.sh # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
 ```
 
 **Platform Isolation Rule**: All macOS-specific frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) must reside exclusively in `src/collector/macos.rs` behind the `PlatformWatcher` trait so future Linux/Windows backends can be added without touching the pipeline, storage, or API layers.
@@ -88,6 +89,13 @@ SQLite runs with `journal_mode = WAL`, `synchronous = NORMAL`, and `foreign_keys
   - `match_type` (`exact` | `contains` | `regex`)
   - `pattern` (TEXT, NOT NULL)
 
+- **`manual_entries`**
+  - `id` (INTEGER PRIMARY KEY)
+  - `description` (TEXT, NOT NULL DEFAULT `''`)
+  - `category_id` (INTEGER, nullable FK -> `categories.id`)
+  - `start_ts` (INTEGER, UTC)
+  - `end_ts` (INTEGER, nullable — `NULL` when timer is currently running)
+
 - **`schema_migrations`**
   - Tracks applied database migrations.
 
@@ -112,17 +120,21 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 | `GET` | `/api/v1/events` | Raw/unaggregated span records for debugging or custom consumers |
 | `GET/POST/PUT/DELETE` | `/api/v1/categories` | Manage categories and productivity scores |
 | `GET/POST/PUT/DELETE` | `/api/v1/rules` | Manage categorization and privacy rules |
+| `GET` | `/api/v1/timer` | Get active manual timer and recent manual entries |
+| `POST` | `/api/v1/timer/start` | Start a new manual timer (auto-stops any active timer) |
+| `POST` | `/api/v1/timer/stop` | Stop the currently running manual timer |
+| `POST/PUT/DELETE` | `/api/v1/timer/entries` | Create, edit, or delete manual time entries |
 | `GET` | `/api/v1/export` | Export activity data as JSON or CSV |
 
 ---
 
 ## macOS Integration & Permissions
 
-- **App Focus**: `NSWorkspace` active application notifications (`NSWorkspaceDidActivateApplicationNotification`).
+- **App Focus**: CoreGraphics `CGWindowListCopyWindowInfo` (layer-0 frontmost window owner PID) paired with `NSRunningApplication` for live app detection in headless daemons without an `NSRunLoop`, falling back to `NSWorkspace`.
 - **Idle / AFK Detection**: `CGEventSourceSecondsSinceLastEventType` to measure time since last keyboard/mouse event.
-- **Screen Lock & Sleep**: Distributed notifications (`com.apple.screenIsLocked`, `com.apple.screenIsUnlocked`) and workspace sleep/wake notifications (`NSWorkspaceWillSleepNotification`, `NSWorkspaceDidWakeNotification`).
-- **Window Titles**: Accessibility API (`AXUIElement`) for the focused window's title. If Accessibility permission is denied or revoked, Time logs a single warning, reports the degraded state via `/api/v1/status` and `time doctor`, and continues tracking app-level usage without panicking.
-- **Background Execution**: Installed as a user `launchd` `LaunchAgent` (`~/Library/LaunchAgents/...`) so it starts on login and restarts cleanly if needed.
+- **Screen Lock**: `CGSessionCopyCurrentDictionary` (`CGSSessionScreenIsLocked`) to detect locked-screen sessions.
+- **Window Titles & TCC Inheritance**: Accessibility API (`AXUIElement`) for the focused window's title. `Time.app` bundles `time` in `Contents/MacOS/time`, ad-hoc code-signs the bundle (`com.time.tracker.app`), and spawns `time daemon` as a direct child process so macOS TCC attributes Accessibility permission cleanly. If Accessibility permission is denied or revoked, Time falls back to app-level tracking without panicking.
+- **Background Execution**: Managed directly by `Time.app` or installed via CLI as a user `launchd` `LaunchAgent` (`~/Library/LaunchAgents/com.time.tracker.plist`).
 
 ---
 
