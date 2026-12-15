@@ -150,11 +150,22 @@ async fn wait_for_shutdown_signal() {
 
 /// Starts the daemon in the background (or installs/enables an OS autostart service).
 pub async fn start_background(paths: &AppPaths, install_autostart_flag: bool) -> Result<()> {
+    start_background_with_probe(paths, install_autostart_flag, local_http_get).await
+}
+
+async fn start_background_with_probe<F>(
+    paths: &AppPaths,
+    install_autostart_flag: bool,
+    probe: F,
+) -> Result<()>
+where
+    F: Fn(&str, u16, &str, Option<&str>) -> Result<(u16, String)>,
+{
     let config = load_or_create_config(paths)?;
     let _ = load_or_create_token(paths)?;
     let _ = Storage::open(&paths.db_path)?;
 
-    if local_http_get(&config.host, config.port, "/api/v1/health", None).is_ok() {
+    if probe(&config.host, config.port, "/api/v1/health", None).is_ok() {
         println!(
             "Time daemon is already running at http://{}:{}",
             config.host, config.port
@@ -187,7 +198,7 @@ pub async fn start_background(paths: &AppPaths, install_autostart_flag: bool) ->
 
     for _ in 0..20 {
         tokio::time::sleep(Duration::from_millis(150)).await;
-        if local_http_get(&config.host, config.port, "/api/v1/health", None).is_ok() {
+        if probe(&config.host, config.port, "/api/v1/health", None).is_ok() {
             println!(
                 "Time daemon started on http://{}:{}",
                 config.host, config.port
@@ -278,176 +289,4 @@ pub fn parse_http_response(raw: &str) -> Result<(u16, String)> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::PathBuf;
-
-    #[test]
-    fn parses_http_response_status_and_body() {
-        let raw = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"status\":\"ok\"}";
-        let (code, body) = parse_http_response(raw).expect("parse");
-        assert_eq!(code, 200);
-        assert_eq!(body, "{\"status\":\"ok\"}");
-        assert!(parse_http_response("invalid").is_err());
-    }
-
-    #[test]
-    fn renders_launchd_plist_with_expected_paths() {
-        let dir = PathBuf::from("/tmp/time-test");
-        let paths = AppPaths::resolve(Some(&dir)).expect("paths");
-        let exe = PathBuf::from("/Applications/Time.app/Contents/MacOS/time");
-        let plist = render_launchd_plist(&paths, &exe);
-        assert!(plist.contains("<string>com.time.tracker</string>"));
-        assert!(plist.contains("<string>/Applications/Time.app/Contents/MacOS/time</string>"));
-        assert!(plist.contains("<string>/tmp/time-test</string>"));
-    }
-
-    #[test]
-    fn renders_systemd_unit_with_expected_paths() {
-        let dir = PathBuf::from("/tmp/time-linux");
-        let paths = AppPaths::resolve(Some(&dir)).expect("paths");
-        let exe = PathBuf::from("/usr/local/bin/time");
-        let unit = render_systemd_unit(&paths, &exe);
-        assert!(unit
-            .contains("ExecStart=\"/usr/local/bin/time\" --data-dir \"/tmp/time-linux\" daemon"));
-        assert!(unit.contains("WantedBy=default.target"));
-    }
-
-    #[test]
-    fn read_pid_file_handles_missing_and_valid_pid() {
-        let dir = tempfile::tempdir().expect("tmp");
-        let pid_path = dir.path().join("time.pid");
-        assert_eq!(read_pid_file(&pid_path).expect("missing"), None);
-        fs::write(&pid_path, "4242\n").expect("write");
-        assert_eq!(read_pid_file(&pid_path).expect("valid"), Some(4242));
-    }
-
-    #[test]
-    fn parse_http_response_rejects_malformed_responses() {
-        assert!(parse_http_response("").is_err());
-        assert!(parse_http_response("HTTP/1.1 200 OK\r\n").is_err());
-        assert!(parse_http_response("\r\n\r\nbody").is_err());
-        assert!(parse_http_response("HTTP/1.1 OK\r\n\r\n").is_err());
-        assert!(parse_http_response("HTTP/1.1 999999\r\n\r\n").is_err());
-    }
-
-    #[test]
-    fn read_pid_file_rejects_invalid_contents() {
-        let dir = tempfile::tempdir().expect("tmp");
-        let pid_path = dir.path().join("time.pid");
-        fs::write(&pid_path, "not-a-pid\n").expect("write");
-        assert!(read_pid_file(&pid_path).is_err());
-    }
-
-    #[test]
-    fn local_http_get_sends_request_and_parses_response() {
-        use std::io::{BufRead, BufReader};
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
-        let addr = listener.local_addr().expect("addr");
-        let handle = std::thread::spawn(move || {
-            let mut requests = Vec::new();
-            for _ in 0..2 {
-                let (mut stream, _) = listener.accept().expect("accept");
-                let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
-                let mut request = String::new();
-                loop {
-                    let mut line = String::new();
-                    let read = reader.read_line(&mut line).expect("read line");
-                    if read == 0 || line == "\r\n" {
-                        break;
-                    }
-                    request.push_str(&line);
-                }
-                requests.push(request);
-                stream
-                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
-                    .expect("write response");
-            }
-            requests
-        });
-
-        let (code, body) = local_http_get(
-            "127.0.0.1",
-            addr.port(),
-            "/api/v1/status",
-            Some("secret-token"),
-        )
-        .expect("authenticated get");
-        assert_eq!(code, 200);
-        assert_eq!(body, "ok");
-
-        let (code, body) =
-            local_http_get("127.0.0.1", addr.port(), "/api/v1/health", None).expect("plain get");
-        assert_eq!(code, 200);
-        assert_eq!(body, "ok");
-
-        let requests = handle.join().expect("server thread");
-        assert!(requests[0].starts_with("GET /api/v1/status HTTP/1.1\r\n"));
-        assert!(requests[0].contains("Host: 127.0.0.1:"));
-        assert!(requests[0].contains("Connection: close\r\n"));
-        assert!(requests[0].contains("Authorization: Bearer secret-token\r\n"));
-        assert!(requests[1].starts_with("GET /api/v1/health HTTP/1.1\r\n"));
-        assert!(!requests[1].contains("Authorization:"));
-    }
-
-    #[test]
-    fn stop_daemon_handles_missing_invalid_and_stale_pid_files() {
-        let dir = tempfile::tempdir().expect("tmp");
-        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
-        paths.ensure_dirs().expect("dirs");
-
-        stop_daemon(&paths, false).expect("missing pid");
-
-        fs::write(&paths.pid_path, "garbage\n").expect("write bad pid");
-        assert!(stop_daemon(&paths, false).is_err());
-        fs::remove_file(&paths.pid_path).expect("cleanup");
-
-        #[cfg(unix)]
-        {
-            fs::write(&paths.pid_path, format!("{}\n", u32::MAX)).expect("write stale pid");
-            stop_daemon(&paths, false).expect("stale pid");
-            assert!(!paths.pid_path.exists());
-        }
-    }
-
-    #[tokio::test]
-    async fn start_background_detects_already_running_daemon() {
-        use std::io::{Read, Write};
-        let dir = tempfile::tempdir().expect("tmp");
-        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
-        paths.ensure_dirs().expect("dirs");
-        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind");
-        let port = listener.local_addr().expect("addr").port();
-        fs::write(
-            &paths.config_path,
-            format!("host = \"127.0.0.1\"\nport = {port}\n"),
-        )
-        .expect("write config");
-
-        let handle = std::thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut buf = [0u8; 512];
-            let _ = stream.read(&mut buf);
-            stream
-                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\n\r\n{\"status\":\"ok\"}")
-                .expect("write response");
-        });
-
-        start_background(&paths, false)
-            .await
-            .expect("already running");
-        handle.join().expect("server thread");
-    }
-
-    #[tokio::test]
-    async fn run_daemon_rejects_invalid_bind_address() {
-        let dir = tempfile::tempdir().expect("tmp");
-        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
-        paths.ensure_dirs().expect("dirs");
-        fs::write(&paths.config_path, "host = \"not a host\"\nport = 5600\n")
-            .expect("write config");
-
-        let err = run_daemon(&paths).await.expect_err("invalid address");
-        assert!(err.to_string().contains("invalid bind address"));
-    }
-}
+mod tests;

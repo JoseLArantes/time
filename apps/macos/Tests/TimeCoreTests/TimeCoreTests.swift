@@ -138,6 +138,12 @@ final class TimeCoreTests: XCTestCase {
         let timer = try await client.getTimer()
         XCTAssertNil(timer.active)
         XCTAssertEqual(client.lastTimerLimit, 100)
+
+        let updated = try await client.updateCategory(
+            id: 1,
+            NewCategory(name: "Engineering", productivityScore: -1, color: nil)
+        )
+        XCTAssertEqual(updated.productivityScore, -1)
     }
 }
 
@@ -170,6 +176,9 @@ private final class FakeDaemonClient: DaemonClient {
     func listCategories() async throws -> [TimeCore.Category] { [] }
     func createCategory(_ payload: NewCategory) async throws -> TimeCore.Category {
         TimeCore.Category(id: 1, name: payload.name, productivityScore: payload.productivityScore, color: payload.color)
+    }
+    func updateCategory(id: Int64, _ payload: NewCategory) async throws -> TimeCore.Category {
+        TimeCore.Category(id: id, name: payload.name, productivityScore: payload.productivityScore, color: payload.color)
     }
     func deleteCategory(id: Int64) async throws {}
     func listRules() async throws -> RulesListResponse { RulesListResponse(categorizationRules: [], privacyRules: []) }

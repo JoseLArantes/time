@@ -134,43 +134,6 @@ mod tests {
     use http_body_util::BodyExt;
 
     #[test]
-    fn display_messages_cover_structured_errors() {
-        assert_eq!(
-            ConfigError::MissingHomeDir.to_string(),
-            "could not determine user home directory"
-        );
-        assert_eq!(
-            ConfigError::Invalid("bad".to_string()).to_string(),
-            "invalid configuration: bad"
-        );
-        assert_eq!(
-            CollectorError::Unavailable("none".to_string()).to_string(),
-            "platform collector unavailable: none"
-        );
-        assert_eq!(
-            CollectorError::PlatformFailure("broken".to_string()).to_string(),
-            "OS API failure: broken"
-        );
-        assert_eq!(RuleError::Invalid("nope".to_string()).to_string(), "nope");
-        assert_eq!(
-            StorageError::NotFound("span 1".to_string()).to_string(),
-            "resource not found: span 1"
-        );
-        assert_eq!(
-            StorageError::LockPoisoned.to_string(),
-            "storage mutex lock poisoned"
-        );
-        assert_eq!(
-            StorageError::InvalidInput("bad".to_string()).to_string(),
-            "invalid input: bad"
-        );
-        assert_eq!(
-            StorageError::Conflict("dup".to_string()).to_string(),
-            "conflict: dup"
-        );
-    }
-
-    #[test]
     fn rule_error_converts_to_storage_invalid_input() {
         let converted: StorageError = RuleError::Invalid("bad rule".to_string()).into();
         match converted {

@@ -602,6 +602,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires active macOS GUI session"]
     fn sample_and_frontmost_queries_return_structured_data() {
         let watcher = MacosWatcher::new();
         let sample = watcher.sample().expect("sample");

@@ -199,19 +199,42 @@ struct CategoriesView: View {
 
             VStack(spacing: 0) {
                 ForEach(store.categories) { cat in
-                    let tone = TimeTheme.toneColor(score: cat.productivityScore)
-                    HStack {
+                    HStack(spacing: 12) {
                         Text(cat.name)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundColor(TimeTheme.textPrimary)
                         Spacer()
-                        Text(Formatters.scoreShort(cat.productivityScore))
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundColor(tone)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(tone.opacity(0.14))
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+
+                        HStack(spacing: 4) {
+                            ForEach([-2, -1, 0, 1, 2], id: \.self) { level in
+                                let isSelected = cat.productivityScore == level
+                                let levelTone = TimeTheme.toneColor(score: level)
+                                Button {
+                                    guard !isSelected else { return }
+                                    Task {
+                                        errorMsg = nil
+                                        do {
+                                            try await store.updateCategory(cat, score: level)
+                                        } catch {
+                                            errorMsg = error.localizedDescription
+                                        }
+                                    }
+                                } label: {
+                                    Text(Formatters.scoreShort(level))
+                                        .font(.system(size: 11, weight: isSelected ? .semibold : .regular, design: .monospaced))
+                                        .foregroundColor(isSelected ? levelTone : TimeTheme.textMuted)
+                                        .frame(width: 28, height: 22)
+                                        .background(isSelected ? levelTone.opacity(0.18) : TimeTheme.card)
+                                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                                .stroke(isSelected ? levelTone.opacity(0.45) : TimeTheme.borderHairline, lineWidth: 1)
+                                        )
+                                }
+                                .buttonStyle(.plain)
+                                .help(scoreTooltip(level))
+                            }
+                        }
 
                         Button(role: .destructive) {
                             Task { try? await store.deleteCategory(id: cat.id) }
@@ -227,6 +250,17 @@ struct CategoriesView: View {
                 }
             }
             .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
+        }
+    }
+
+    private func scoreTooltip(_ score: Int) -> String {
+        switch score {
+        case 2: return "+2 Very Productive"
+        case 1: return "+1 Productive"
+        case 0: return "0 Neutral"
+        case -1: return "-1 Distracting"
+        case -2: return "-2 Very Distracting"
+        default: return "\(score)"
         }
     }
 }

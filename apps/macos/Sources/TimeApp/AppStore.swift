@@ -209,6 +209,15 @@ final class AppStore: ObservableObject {
         await refresh()
     }
 
+    func updateCategory(_ category: TimeCore.Category, score: Int) async throws {
+        guard isLive else { throw StoreError.daemonOffline }
+        _ = try await runtime.updateCategory(
+            id: category.id,
+            NewCategory(name: category.name, productivityScore: score, color: category.color)
+        )
+        await refresh()
+    }
+
     func deleteCategory(id: Int64) async throws {
         guard isLive else { throw StoreError.daemonOffline }
         try await runtime.deleteCategory(id: id)

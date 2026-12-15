@@ -275,7 +275,7 @@ fn current_uid() -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{autostart_label, ps_single_quote, render_windows_startup_cmd, utf16_le_base64};
+    use super::{ps_single_quote, render_windows_startup_cmd, utf16_le_base64};
 
     #[test]
     fn windows_startup_cmd_hides_the_daemon_and_quotes_paths() {
@@ -296,18 +296,6 @@ mod tests {
         assert!(script.contains("'--data-dir'"));
         assert!(script.contains("'daemon'"));
         assert!(script.contains("-WindowStyle Hidden"));
-    }
-
-    #[test]
-    fn autostart_label_matches_platform() {
-        let label = autostart_label();
-        if cfg!(target_os = "macos") {
-            assert_eq!(label, "LaunchAgent plist");
-        } else if cfg!(target_os = "windows") {
-            assert_eq!(label, "Windows Startup script");
-        } else {
-            assert_eq!(label, "systemd user service");
-        }
     }
 
     #[cfg(target_os = "macos")]

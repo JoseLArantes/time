@@ -24,6 +24,7 @@ public protocol DaemonClient: AnyObject {
     func timeline(from: Int64, to: Int64, limit: Int) async throws -> [TimelineEntry]
     func listCategories() async throws -> [TimeCore.Category]
     func createCategory(_ payload: NewCategory) async throws -> TimeCore.Category
+    func updateCategory(id: Int64, _ payload: NewCategory) async throws -> TimeCore.Category
     func deleteCategory(id: Int64) async throws
     func listRules() async throws -> RulesListResponse
     func createCategorizationRule(_ payload: NewCategorizationRule) async throws

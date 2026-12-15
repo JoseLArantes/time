@@ -137,6 +137,11 @@ final class LocalDaemonRuntime: DaemonClient {
         return try await request("/api/v1/categories", method: "POST", body: data)
     }
 
+    func updateCategory(id: Int64, _ payload: NewCategory) async throws -> TimeCore.Category {
+        let data = try JSONEncoder().encode(payload)
+        return try await request("/api/v1/categories/\(id)", method: "PUT", body: data)
+    }
+
     func deleteCategory(id: Int64) async throws {
         let _: EmptyResponse = try await request("/api/v1/categories/\(id)", method: "DELETE")
     }
