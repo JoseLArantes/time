@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import TimeCore
 import UniformTypeIdentifiers
 
 enum StoreError: LocalizedError {
@@ -37,7 +38,7 @@ final class AppStore: ObservableObject {
     @Published var status: StatusResponse = .disconnected
     @Published var summary: SummaryResponse = .empty
     @Published var timeline: [TimelineEntry] = []
-    @Published var categories: [Category] = []
+    @Published var categories: [TimeCore.Category] = []
     @Published var categorizationRules: [CategorizationRule] = []
     @Published var privacyRules: [PrivacyRule] = []
     @Published var activeTimer: ManualEntry?

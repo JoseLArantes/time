@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct FlowCanvasView: View {
     let apps: [AppSummary]

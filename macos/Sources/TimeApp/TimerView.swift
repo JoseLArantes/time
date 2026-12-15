@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct TimerView: View {
     @ObservedObject var store: AppStore

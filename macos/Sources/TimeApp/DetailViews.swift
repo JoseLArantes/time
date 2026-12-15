@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct TimelineView: View {
     @ObservedObject var store: AppStore
@@ -6,19 +7,12 @@ struct TimelineView: View {
     @State private var showAfk: Bool = true
 
     private var filtered: [TimelineEntry] {
-        let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let matched = store.timeline.filter { item in
-            if !showAfk && item.isAfk { return false }
-            if selectedCategory != "all" && item.categoryName != selectedCategory { return false }
-            if !q.isEmpty {
-                let hit = item.appName.lowercased().contains(q)
-                    || (item.windowTitle?.lowercased().contains(q) ?? false)
-                    || item.categoryName.lowercased().contains(q)
-                if !hit { return false }
-            }
-            return true
-        }
-        return TimelineEntry.mergeSequential(matched)
+        SpanQueryFilter.filterTimeline(
+            store.timeline,
+            selectedCategory: selectedCategory,
+            showAfk: showAfk,
+            searchQuery: store.searchQuery
+        )
     }
 
     var body: some View {

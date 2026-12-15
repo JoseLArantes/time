@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct OverviewView: View {
     @ObservedObject var store: AppStore
@@ -10,13 +11,7 @@ struct OverviewView: View {
     }
 
     private var recentSpans: [TimelineEntry] {
-        let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let merged = TimelineEntry.mergeSequential(store.timeline)
-        return merged.filter { entry in
-            if q.isEmpty { return true }
-            return entry.appName.lowercased().contains(q)
-                || (entry.windowTitle?.lowercased().contains(q) ?? false)
-        }.prefix(5).map { $0 }
+        SpanQueryFilter.recentSpans(from: store.timeline, searchQuery: store.searchQuery)
     }
 
     var body: some View {

@@ -1,4 +1,5 @@
 import Foundation
+import TimeCore
 
 enum APIError: LocalizedError {
     case invalidURL
@@ -89,11 +90,11 @@ final class TimeAPIClient {
         try await request("/api/v1/timeline?from=\(from)&to=\(to)&include_afk=true&limit=\(limit)")
     }
 
-    func listCategories() async throws -> [Category] {
+    func listCategories() async throws -> [TimeCore.Category] {
         try await request("/api/v1/categories")
     }
 
-    func createCategory(_ payload: NewCategory) async throws -> Category {
+    func createCategory(_ payload: NewCategory) async throws -> TimeCore.Category {
         let data = try JSONEncoder().encode(payload)
         return try await request("/api/v1/categories", method: "POST", body: data)
     }

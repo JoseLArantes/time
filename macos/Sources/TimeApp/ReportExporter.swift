@@ -1,34 +1,27 @@
 import AppKit
 import Foundation
+import TimeCore
 import UniformTypeIdentifiers
 import WebKit
-
-struct ReportGroupRow: Identifiable {
-    let id: String
-    let label: String
-    let exactSecs: Int64
-    let roundedSecs: Int64
-    let count: Int
-}
 
 @MainActor
 enum ReportExporter {
     static func buildHTML(
-        source: ReportSource,
-        grouping: ReportGrouping,
-        rounding: RoundingPolicy,
-        fromTs: Int64,
-        toTs: Int64,
-        groups: [ReportGroupRow],
-        items: [ReportLineItem],
+        snapshot: ReportSnapshot,
         invoice: InvoiceConfig
     ) -> String {
-        let totalExact = items.reduce(Int64(0)) { $0 + $1.exactSecs }
-        let totalRounded = items.reduce(Int64(0)) { $0 + $1.roundedSecs }
-        let billableHours = Double(totalRounded) / 3600.0
-        let totalAmount = billableHours * invoice.hourlyRate
-        let daySpan = max(1, Int(((toTs - fromTs) / 86_400) + 1))
-        let avgSecs = totalRounded / Int64(daySpan)
+        let source = snapshot.source
+        let grouping = snapshot.grouping
+        let rounding = snapshot.rounding
+        let fromTs = snapshot.fromTs
+        let toTs = snapshot.toTs
+        let groups = snapshot.groupedRows
+        let items = snapshot.lineItems
+        let totalExact = snapshot.totalExactSecs
+        let totalRounded = snapshot.totalRoundedSecs
+        let billableHours = snapshot.billableHours
+        let totalAmount = snapshot.totalAmount(hourlyRate: invoice.hourlyRate)
+        let avgSecs = snapshot.avgSecsPerDay
 
         let docTitle = invoice.enabled ? "Invoice \(escapeHTML(invoice.invoiceNumber))" : "Time Activity Report"
         let periodStr = "\(Formatters.shortDate(fromTs)) — \(Formatters.shortDate(toTs))"

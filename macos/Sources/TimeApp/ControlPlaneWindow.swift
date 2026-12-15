@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct ControlPlaneWindow: View {
     @ObservedObject var store: AppStore

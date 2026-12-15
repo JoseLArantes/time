@@ -1,4 +1,5 @@
 import SwiftUI
+import TimeCore
 
 struct ReportsView: View {
     @ObservedObject var store: AppStore
@@ -36,93 +37,28 @@ struct ReportsView: View {
         return (f, t)
     }
 
-    private var lineItems: [ReportLineItem] {
-        let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        var items: [ReportLineItem] = []
-
-        if source == .manual || source == .combined {
-            for entry in fetchedManual {
-                let end = entry.endTs ?? store.nowEpoch
-                let exact = max(0, end - entry.startTs)
-                let catName = entry.categoryName ?? "Uncategorized"
-                let score = store.categories.first { $0.id == entry.categoryId }?.productivityScore ?? 0
-
-                if selectedCategory != "all" && catName != selectedCategory { continue }
-                if !productivityFilter.matches(score: score) { continue }
-                if !q.isEmpty {
-                    let hit = entry.description.lowercased().contains(q)
-                        || catName.lowercased().contains(q)
-                    if !hit { continue }
-                }
-
-                items.append(
-                    ReportLineItem(
-                        id: "m-\(entry.id)",
-                        sourceLabel: "Manual",
-                        startTs: entry.startTs,
-                        endTs: end,
-                        title: entry.description.isEmpty ? "(No description)" : entry.description,
-                        detail: "Manual timer",
-                        categoryName: catName,
-                        productivityScore: score,
-                        exactSecs: exact,
-                        roundedSecs: rounding.apply(seconds: exact),
-                        isAfk: false
-                    )
-                )
-            }
-        }
-
-        if source == .automatic || source == .combined {
-            let mergedAuto = TimelineEntry.mergeSequential(fetchedTimeline)
-            for span in mergedAuto {
-                if !includeAfk && span.isAfk { continue }
-                if selectedCategory != "all" && span.categoryName != selectedCategory { continue }
-                if !productivityFilter.matches(score: span.productivityScore) { continue }
-                if !q.isEmpty {
-                    let hit = span.appName.lowercased().contains(q)
-                        || (span.windowTitle?.lowercased().contains(q) ?? false)
-                        || span.categoryName.lowercased().contains(q)
-                    if !hit { continue }
-                }
-
-                items.append(
-                    ReportLineItem(
-                        id: "a-\(span.id)",
-                        sourceLabel: "Auto",
-                        startTs: span.startTs,
-                        endTs: span.endTs,
-                        title: span.appName,
-                        detail: span.windowTitle ?? "",
-                        categoryName: span.categoryName,
-                        productivityScore: span.productivityScore,
-                        exactSecs: span.durationSecs,
-                        roundedSecs: rounding.apply(seconds: span.durationSecs),
-                        isAfk: span.isAfk
-                    )
-                )
-            }
-        }
-
-        return items.sorted { $0.startTs > $1.startTs }
+    private var snapshot: ReportSnapshot {
+        ReportEngine.buildSnapshot(
+            timeline: fetchedTimeline,
+            manualEntries: fetchedManual,
+            categories: store.categories,
+            nowEpoch: store.nowEpoch,
+            spec: ReportFilterSpec(
+                source: source,
+                grouping: grouping,
+                rounding: rounding,
+                selectedCategory: selectedCategory,
+                productivityFilter: productivityFilter,
+                includeAfk: includeAfk,
+                searchQuery: store.searchQuery,
+                fromTs: activeWindow.from,
+                toTs: activeWindow.to
+            )
+        )
     }
 
-    private var groupedRows: [ReportGroupRow] {
-        var map: [String: (exact: Int64, rounded: Int64, count: Int)] = [:]
-        for item in lineItems {
-            let key: String = switch grouping {
-            case .category: item.categoryName
-            case .day: Formatters.shortDate(item.startTs)
-            case .appOrTask: item.title
-            }
-            let cur = map[key] ?? (0, 0, 0)
-            map[key] = (cur.exact + item.exactSecs, cur.rounded + item.roundedSecs, cur.count + 1)
-        }
-        return map.map { key, val in
-            ReportGroupRow(id: key, label: key, exactSecs: val.exact, roundedSecs: val.rounded, count: val.count)
-        }
-        .sorted { $0.roundedSecs > $1.roundedSecs }
-    }
+    private var lineItems: [ReportLineItem] { snapshot.lineItems }
+    private var groupedRows: [ReportGroupRow] { snapshot.groupedRows }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -235,8 +171,7 @@ struct ReportsView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(TimeTheme.gold)
                         Spacer()
-                        let billableHrs = Double(lineItems.reduce(Int64(0)) { $0 + $1.roundedSecs }) / 3600.0
-                        Text("Billable Total: \(Formatters.currency(billableHrs * invoice.hourlyRate, symbol: invoice.currencySymbol))")
+                        Text("Billable Total: \(Formatters.currency(snapshot.totalAmount(hourlyRate: invoice.hourlyRate), symbol: invoice.currencySymbol))")
                             .font(.system(size: 13, weight: .bold, design: .monospaced))
                             .foregroundColor(TimeTheme.emerald)
                     }
@@ -270,19 +205,15 @@ struct ReportsView: View {
             }
 
             // KPI Strip
-            let totalExact = lineItems.reduce(Int64(0)) { $0 + $1.exactSecs }
-            let totalRounded = lineItems.reduce(Int64(0)) { $0 + $1.roundedSecs }
-            let billableHrs = Double(totalRounded) / 3600.0
-            let daysCount = max(1, Int(((activeWindow.to - activeWindow.from) / 86_400) + 1))
-
+            let snap = snapshot
             ViewThatFits(in: .horizontal) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-                    reportKpiCards(totalExact: totalExact, totalRounded: totalRounded, billableHrs: billableHrs, daysCount: daysCount)
+                    reportKpiCards(totalExact: snap.totalExactSecs, totalRounded: snap.totalRoundedSecs, billableHrs: snap.billableHours, daysCount: snap.daySpan)
                 }
                 .frame(minWidth: 760)
 
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
-                    reportKpiCards(totalExact: totalExact, totalRounded: totalRounded, billableHrs: billableHrs, daysCount: daysCount)
+                    reportKpiCards(totalExact: snap.totalExactSecs, totalRounded: snap.totalRoundedSecs, billableHrs: snap.billableHours, daysCount: snap.daySpan)
                 }
             }
 
@@ -304,7 +235,7 @@ struct ReportsView: View {
                         .foregroundColor(TimeTheme.textMuted)
                         .padding(.vertical, 8)
                 } else {
-                    let denom = max(Int64(1), totalRounded)
+                    let denom = max(Int64(1), snap.totalRoundedSecs)
                     ForEach(groupedRows) { row in
                         let pct = Int((Double(row.roundedSecs) / Double(denom) * 100.0).rounded())
                         let filled = max(1, Int((Double(pct) / 100.0 * 24.0).rounded()))
@@ -435,16 +366,7 @@ struct ReportsView: View {
     }
 
     private func buildCurrentHTML() -> String {
-        ReportExporter.buildHTML(
-            source: source,
-            grouping: grouping,
-            rounding: rounding,
-            fromTs: activeWindow.from,
-            toTs: activeWindow.to,
-            groups: groupedRows,
-            items: lineItems,
-            invoice: invoice
-        )
+        ReportExporter.buildHTML(snapshot: snapshot, invoice: invoice)
     }
 
     private func loadData() async {

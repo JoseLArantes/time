@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TimeCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var onTerminate: (() -> Void)?

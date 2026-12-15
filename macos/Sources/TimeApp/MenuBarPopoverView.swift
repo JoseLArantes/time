@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TimeCore
 
 struct MenuBarPopoverView: View {
     @ObservedObject var store: AppStore
