@@ -30,4 +30,6 @@ api_token
 # Native desktop apps & release bundles
 apps/macos/.build/
 apps/macos/.swiftpm/
+apps/windows/TimeApp/bin/
+apps/windows/TimeApp/obj/
 /dist/
