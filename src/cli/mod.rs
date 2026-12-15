@@ -512,10 +512,6 @@ mod tests {
             },
         };
         run_cli(cli).await.expect("run_cli stop");
-        cli_cleanup(&paths);
-    }
-
-    fn cli_cleanup(paths: &AppPaths) {
         assert!(!paths.pid_path.exists());
     }
 }

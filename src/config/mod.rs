@@ -468,4 +468,32 @@ mod tests {
             regenerated
         );
     }
+
+    #[test]
+    fn io_error_paths_are_propagated_as_config_errors() {
+        let dir = tempdir().expect("tempdir");
+        let blocker = dir.path().join("blocker");
+        fs::write(&blocker, "file").expect("blocker");
+
+        let err = ensure_secure_dir(&blocker.join("child")).expect_err("dir under file");
+        assert!(matches!(err, ConfigError::Io { .. }));
+
+        let err =
+            write_secure_file(&blocker.join("out.txt"), b"data").expect_err("write under file");
+        assert!(matches!(err, ConfigError::Io { .. }));
+
+        let dir_config = tempdir().expect("tempdir");
+        let paths = AppPaths::resolve(Some(dir_config.path())).expect("paths");
+        paths.ensure_dirs().expect("dirs");
+        fs::create_dir(&paths.config_path).expect("config dir");
+        let err = load_or_create_config(&paths).expect_err("config path is dir");
+        assert!(matches!(err, ConfigError::Io { .. }));
+
+        let dir_token = tempdir().expect("tempdir");
+        let paths = AppPaths::resolve(Some(dir_token.path())).expect("paths");
+        paths.ensure_dirs().expect("dirs");
+        fs::create_dir(&paths.token_path).expect("token dir");
+        let err = load_or_create_token(&paths).expect_err("token path is dir");
+        assert!(matches!(err, ConfigError::Io { .. }));
+    }
 }
