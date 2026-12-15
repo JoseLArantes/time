@@ -64,204 +64,80 @@
     </header>
 
     <main id="top">
-      <!-- FIRST VIEWPORT: Asymmetric Obsidian Telemetry Stage -->
+      <!-- FIRST VIEWPORT: Editorial Opening + Full-Width Native macOS Control Plane Showcase -->
       <section class="hero-stage">
-        <div class="container hero-grid">
-          <div class="hero-copy">
-            <h1>Know where your day went. Keep every second on your machine.</h1>
-            <p class="hero-lead">
-              Time quietly tracks active apps in the background, pairs them with a 1-click menu bar
-              timer, and turns your work into client-ready HTML and PDF invoices — with zero cloud
-              uploads.
-            </p>
-
-            <div class="hero-cta-row">
-              <a class="btn btn-primary btn-lg" href="#install">
-                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path
-                    d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 14.5v1a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1"
-                    stroke="currentColor"
-                    stroke-width="1.6"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                Download for macOS
-              </a>
-              <a class="btn btn-ghost btn-lg" href="#rhythm">See how it works</a>
+        <div class="container">
+          <div class="hero-header-grid">
+            <div class="hero-copy">
+              <h1>Know where your day went. Keep every second on your machine.</h1>
             </div>
 
-            <dl class="hero-facts">
-              <div>
-                <dt>Platform</dt>
-                <dd>macOS 13+ now · Linux &amp; Windows soon</dd>
-              </div>
-              <div>
-                <dt>Footprint</dt>
-                <dd class="mono">&lt; 1% CPU · ~8.7 MB app</dd>
-              </div>
-              <div>
-                <dt>Storage</dt>
-                <dd>100% local SQLite</dd>
-              </div>
-            </dl>
-          </div>
+            <div class="hero-aside">
+              <p class="hero-lead">
+                Time quietly tracks active apps in the background, pairs them with a 1-click menu bar
+                timer, and turns your work into client-ready HTML and PDF invoices — with zero cloud
+                uploads.
+              </p>
 
-          <!-- Interactive Activity Flow & Dynamic Pulse Instrument -->
-          <div class="telemetry-stage" aria-label="Interactive Activity Flow preview">
-            <div class="stage-toolbar">
-              <div class="preset-group" role="group" aria-label="Workday scenarios">
-                <button
-                  type="button"
-                  class="preset-btn is-active"
-                  data-preset="deep"
-                  aria-pressed="true"
-                >
-                  Deep Focus
-                </button>
-                <button
-                  type="button"
-                  class="preset-btn"
-                  data-preset="balanced"
-                  aria-pressed="false"
-                >
-                  Balanced Day
-                </button>
-                <button
-                  type="button"
-                  class="preset-btn"
-                  data-preset="distracted"
-                  aria-pressed="false"
-                >
-                  Tab-Hopping
-                </button>
+              <div class="hero-cta-row">
+                <a class="btn btn-primary btn-lg" href="#install">
+                  <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path
+                      d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 14.5v1a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  Download for macOS
+                </a>
+                <a class="btn btn-ghost btn-lg" href="#rhythm">See how it works</a>
               </div>
-              <span class="synthetic-tag">Interactive preview · illustrative data</span>
-            </div>
-
-            <div class="flow-board" id="flowBoard" data-tone="emerald">
-              <div class="flow-col" aria-label="Active applications">
-                <div class="flow-col-head">
-                  <span>Inputs</span>
-                  <span class="mono">active apps</span>
-                </div>
-                <ul class="flow-list" id="flowInputs"></ul>
-              </div>
-
-              <div class="flow-center">
-                <svg class="flow-wires" viewBox="0 0 300 220" preserveAspectRatio="none" aria-hidden="true">
-                  <!-- Left curves (inputs -> orb) -->
-                  <path class="wire wire-in" d="M 0 34 C 55 34, 65 110, 108 110" />
-                  <path class="wire wire-in is-dim" d="M 0 84 C 55 84, 65 110, 108 110" />
-                  <path class="wire wire-in is-dim" d="M 0 136 C 55 136, 65 110, 108 110" />
-                  <path class="wire wire-in is-dim" d="M 0 186 C 55 186, 65 110, 108 110" />
-                  <!-- Right curves (orb -> outcomes) -->
-                  <path class="wire wire-out" id="wireOut0" d="M 192 110 C 235 110, 245 34, 300 34" />
-                  <path class="wire wire-out" id="wireOut1" d="M 192 110 C 235 110, 245 84, 300 84" />
-                  <path class="wire wire-out" id="wireOut2" d="M 192 110 C 235 110, 245 136, 300 136" />
-                  <path class="wire wire-out" id="wireOut3" d="M 192 110 C 235 110, 245 186, 300 186" />
-                </svg>
-
-                <div class="pulse-orb" id="pulseOrb">
-                  <span class="pulse-score mono" id="pulseScore">88</span>
-                  <span class="pulse-word">PULSE</span>
-                  <span class="pulse-state" id="pulseState">High focus</span>
-                </div>
-              </div>
-
-              <div class="flow-col" aria-label="Categorized outcomes">
-                <div class="flow-col-head">
-                  <span>Outcomes</span>
-                  <span class="mono">by category</span>
-                </div>
-                <ul class="flow-list" id="flowOutcomes"></ul>
-              </div>
-            </div>
-
-            <div class="stage-caption">
-              <span>Productivity Pulse updates live from your category weights (-2 to +2).</span>
-              <span class="mono" id="pulseActiveTime">4h 12m active</span>
             </div>
           </div>
+
+          <dl class="hero-facts">
+            <div>
+              <dt>Platform</dt>
+              <dd>macOS 13+ now · Linux &amp; Windows soon</dd>
+            </div>
+            <div>
+              <dt>Footprint</dt>
+              <dd class="mono">&lt; 1% CPU · ~8.7 MB app</dd>
+            </div>
+            <div>
+              <dt>Storage</dt>
+              <dd>100% local SQLite</dd>
+            </div>
+          </dl>
+
+          <figure class="hero-showcase">
+            <img
+              src="./assets/Screenshot.png"
+              alt="Time Activity Control Plane on macOS showing Activity Flow, dynamic Productivity Pulse at 89, Category Share, and Recent Spans"
+              loading="eager"
+              decoding="async"
+            />
+            <figcaption>
+              Activity Control Plane on macOS — live Activity Flow, dynamic Productivity Pulse,
+              Category Share, and Recent Spans.
+            </figcaption>
+          </figure>
         </div>
       </section>
 
       <!-- SECTION 2: Automatic + Manual Timer in One Rhythm -->
       <section id="rhythm" class="section-band">
         <div class="container split-layout">
-          <!-- Interactive Menu Bar Quick Timer -->
-          <div class="menubar-demo">
-            <div class="menubar-strip">
-              <div class="menubar-pill">
-                <img src="./assets/time_logo_w.svg" alt="" width="13" height="13" />
-                <span class="mono" id="menuBarClock">00:24:18</span>
-              </div>
-            </div>
-
-            <div class="popover-panel">
-              <div class="popover-top">
-                <div class="popover-brand">
-                  <img src="./assets/time_logo_w.svg" alt="" width="14" height="14" />
-                  <span>TIME</span>
-                </div>
-                <span class="live-badge">
-                  <span class="live-dot" aria-hidden="true"></span>
-                  LIVE
-                </span>
-              </div>
-
-              <div class="timer-input-box">
-                <div class="timer-entry-row">
-                  <label class="sr-only" for="demoTaskInput">What are you working on?</label>
-                  <input
-                    id="demoTaskInput"
-                    type="text"
-                    value="Client brand audit &amp; proposal"
-                    placeholder="What are you working on?"
-                  />
-                  <button
-                    type="button"
-                    class="play-btn"
-                    id="demoPlayBtn"
-                    aria-label="Start or pause timer"
-                  >
-                    <svg id="demoPlayIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                      <rect x="3.5" y="3" width="3" height="10" rx="0.8" />
-                      <rect x="9.5" y="3" width="3" height="10" rx="0.8" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="cat-pills" role="group" aria-label="Timer category">
-                  <button type="button" class="cat-pill is-selected" data-cat="Design &amp; Graphics">
-                    Design
-                  </button>
-                  <button type="button" class="cat-pill" data-cat="Software Development">
-                    Development
-                  </button>
-                  <button type="button" class="cat-pill" data-cat="Writing &amp; Docs">
-                    Writing
-                  </button>
-                  <button type="button" class="cat-pill" data-cat="Meetings">
-                    Meetings
-                  </button>
-                </div>
-
-                <div class="timer-running-row">
-                  <span id="demoRunningLabel">Design &amp; Graphics</span>
-                  <span class="mono" id="demoRunningClock">00:24:18</span>
-                </div>
-              </div>
-
-              <div class="now-tracking-row">
-                <div>
-                  <div class="now-app">Zed</div>
-                  <div class="now-title">ReportEngine.swift — Time</div>
-                </div>
-                <span class="mono now-age">just now</span>
-              </div>
-            </div>
-          </div>
+          <figure class="menubar-showcase">
+            <img
+              src="./assets/Screenshot_topbar.png"
+              alt="Time macOS menu bar popover showing an active timer, local tracking status, 6h 40m active time, Pulse 89, and top categories"
+              loading="lazy"
+              decoding="async"
+            />
+          </figure>
 
           <div class="editorial-copy">
             <h2>Automatic context meets a 1-click manual timer.</h2>

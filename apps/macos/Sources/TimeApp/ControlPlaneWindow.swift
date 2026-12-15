@@ -68,7 +68,7 @@ struct ControlPlaneWindow: View {
                             Circle()
                                 .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
                                 .frame(width: 7, height: 7)
-                            Text(store.isLive ? "Daemon Live" : "Daemon Offline")
+                            Text(store.isLive ? "Live" : "Offline")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(TimeTheme.textPrimary)
                         }
