@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use crate::analytics::spans_to_csv;
 use crate::collector::default_watcher;
 use crate::config::{load_or_create_config, load_or_create_token, write_secure_file, AppPaths};
-use crate::daemon::{local_http_get, run_daemon, start_background, stop_daemon};
+use crate::daemon::{autostart_label, local_http_get, run_daemon, start_background, stop_daemon};
 use crate::storage::{SpanQuery, Storage};
 
 /// Top-level CLI for Time.
@@ -14,10 +14,10 @@ use crate::storage::{SpanQuery, Storage};
 #[command(
     name = "time",
     version,
-    about = "Local-first, privacy-by-design macOS time tracker"
+    about = "Local-first, privacy-by-design time tracker"
 )]
 pub struct Cli {
-    /// Override the data directory (defaults to ~/Library/Application Support/time on macOS).
+    /// Override the data directory (defaults to the OS standard application data directory).
     #[arg(long, global = true, env = "TIME_DATA_DIR")]
     pub data_dir: Option<PathBuf>,
 
@@ -30,18 +30,18 @@ pub enum Commands {
     /// Run the background collector and local REST API server in the foreground.
     Daemon,
 
-    /// Start the daemon in the background (or install/load a launchd LaunchAgent).
+    /// Start the daemon in the background (or install/enable OS login autostart).
     Start {
-        /// Install and load a macOS launchd LaunchAgent plist for automatic startup.
-        #[arg(long)]
-        install_launchd: bool,
+        /// Install and enable the OS background autostart service (launchd on macOS, systemd on Linux).
+        #[arg(long, alias = "install-launchd")]
+        install_autostart: bool,
     },
 
     /// Stop the running background daemon.
     Stop {
-        /// Unload and remove the macOS launchd LaunchAgent plist.
-        #[arg(long)]
-        uninstall_launchd: bool,
+        /// Disable and remove the OS background autostart service.
+        #[arg(long, alias = "uninstall-launchd")]
+        uninstall_autostart: bool,
     },
 
     /// Query the running daemon status over the local REST API.
@@ -85,8 +85,10 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
 
     match cli.command {
         Commands::Daemon => run_daemon(&paths).await,
-        Commands::Start { install_launchd } => start_background(&paths, install_launchd).await,
-        Commands::Stop { uninstall_launchd } => stop_daemon(&paths, uninstall_launchd),
+        Commands::Start { install_autostart } => start_background(&paths, install_autostart).await,
+        Commands::Stop {
+            uninstall_autostart,
+        } => stop_daemon(&paths, uninstall_autostart),
         Commands::Status => cmd_status(&paths),
         Commands::Doctor => cmd_doctor(&paths),
         Commands::Export {
@@ -128,6 +130,7 @@ fn cmd_doctor(paths: &AppPaths) -> Result<()> {
 
     println!("Time Doctor");
     println!("-----------");
+    println!("Platform:              {}", watcher.platform_name());
     println!("Data directory:        {}", paths.data_dir.display());
     println!("Config file:           {}", paths.config_path.display());
     println!("Token file:            {}", paths.token_path.display());
@@ -135,17 +138,20 @@ fn cmd_doctor(paths: &AppPaths) -> Result<()> {
     println!("SQLite schema version: {schema_version}");
     println!("SQLite journal mode:   {journal_mode}");
     println!(
-        "Accessibility access:  {}",
+        "Window title access:   {}",
         if perms.accessibility_granted {
-            "granted (window titles enabled)"
+            "granted (window titles enabled)".to_string()
+        } else if let Some(hint) = watcher.permission_hint() {
+            format!("not granted (degraded to app-level tracking; {hint})")
         } else {
-            "not granted (degraded to app-level tracking; grant in System Settings -> Privacy & Security -> Accessibility)"
+            "not granted (degraded to app-level tracking)".to_string()
         }
     );
     println!(
-        "LaunchAgent plist:     {}",
-        if paths.launchd_plist_path.exists() {
-            format!("installed ({})", paths.launchd_plist_path.display())
+        "{:<22} {}",
+        format!("{}:", autostart_label()),
+        if paths.autostart_path.exists() {
+            format!("installed ({})", paths.autostart_path.display())
         } else {
             "not installed".to_string()
         }

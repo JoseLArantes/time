@@ -1,3 +1,5 @@
+pub mod autostart;
+
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -16,6 +18,8 @@ use crate::collector::default_watcher;
 use crate::config::{load_or_create_config, load_or_create_token, write_secure_file, AppPaths};
 use crate::pipeline::{ActivityPipeline, DaemonRuntimeStatus, SharedDaemonStatus};
 use crate::storage::Storage;
+
+pub use autostart::{autostart_label, render_launchd_plist, render_systemd_unit};
 
 /// Runs the foreground activity collector and local HTTP server until shutdown signal.
 pub async fn run_daemon(paths: &AppPaths) -> Result<()> {
@@ -144,8 +148,8 @@ async fn wait_for_shutdown_signal() {
     }
 }
 
-/// Starts the daemon in the background (or installs/loads a macOS launchd LaunchAgent).
-pub async fn start_background(paths: &AppPaths, install_launchd: bool) -> Result<()> {
+/// Starts the daemon in the background (or installs/enables an OS autostart service).
+pub async fn start_background(paths: &AppPaths, install_autostart_flag: bool) -> Result<()> {
     let config = load_or_create_config(paths)?;
     let _ = load_or_create_token(paths)?;
     let _ = Storage::open(&paths.db_path)?;
@@ -160,11 +164,8 @@ pub async fn start_background(paths: &AppPaths, install_launchd: bool) -> Result
 
     let exe = std::env::current_exe().context("failed to locate current executable")?;
 
-    if install_launchd {
-        if !cfg!(target_os = "macos") {
-            bail!("--install-launchd is only supported on macOS");
-        }
-        install_and_load_launchd(paths, &exe)?;
+    if install_autostart_flag {
+        autostart::install_autostart(paths, &exe)?;
     } else {
         let log_file = fs::OpenOptions::new()
             .create(true)
@@ -201,14 +202,11 @@ pub async fn start_background(paths: &AppPaths, install_launchd: bool) -> Result
     );
 }
 
-/// Stops the running background daemon (or unloads/removes the macOS launchd LaunchAgent).
-pub fn stop_daemon(paths: &AppPaths, uninstall_launchd: bool) -> Result<()> {
-    if uninstall_launchd {
-        if !cfg!(target_os = "macos") {
-            bail!("--uninstall-launchd is only supported on macOS");
-        }
-        uninstall_launchd_agent(paths)?;
-        println!("Uninstalled launchd agent");
+/// Stops the running background daemon (or disables/removes the OS autostart service).
+pub fn stop_daemon(paths: &AppPaths, uninstall_autostart_flag: bool) -> Result<()> {
+    if uninstall_autostart_flag {
+        autostart::uninstall_autostart(paths)?;
+        println!("Uninstalled {} autostart service", autostart_label());
         return Ok(());
     }
 
@@ -217,12 +215,7 @@ pub fn stop_daemon(paths: &AppPaths, uninstall_launchd: bool) -> Result<()> {
         return Ok(());
     };
 
-    let status = Command::new("kill")
-        .args(["-TERM", &pid.to_string()])
-        .status()
-        .context("failed to send SIGTERM")?;
-
-    if status.success() {
+    if autostart::terminate_pid(pid)? {
         let _ = fs::remove_file(&paths.pid_path);
         println!("Stopped Time daemon (PID {pid})");
     } else {
@@ -241,89 +234,6 @@ pub fn read_pid_file(pid_path: &Path) -> Result<Option<u32>> {
     let pid_str = fs::read_to_string(pid_path)?;
     let pid: u32 = pid_str.trim().parse().context("invalid PID in time.pid")?;
     Ok(Some(pid))
-}
-
-/// Renders a macOS launchd LaunchAgent plist for the daemon.
-pub fn render_launchd_plist(paths: &AppPaths, exe: &Path) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>com.time.tracker</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>{}</string>
-        <string>--data-dir</string>
-        <string>{}</string>
-        <string>daemon</string>
-    </array>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-    <key>StandardOutPath</key>
-    <string>{}</string>
-    <key>StandardErrorPath</key>
-    <string>{}</string>
-</dict>
-</plist>
-"#,
-        exe.display(),
-        paths.data_dir.display(),
-        paths.log_path.display(),
-        paths.log_path.display()
-    )
-}
-
-fn install_and_load_launchd(paths: &AppPaths, exe: &Path) -> Result<()> {
-    if let Some(parent) = paths.launchd_plist_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-
-    let plist = render_launchd_plist(paths, exe);
-    fs::write(&paths.launchd_plist_path, plist)?;
-
-    let uid = current_uid();
-    let domain = format!("gui/{uid}");
-    let _ = Command::new("launchctl")
-        .args(["bootout", &format!("{domain}/com.time.tracker")])
-        .status();
-
-    let status = Command::new("launchctl")
-        .args(["bootstrap", &domain])
-        .arg(&paths.launchd_plist_path)
-        .status()
-        .context("failed to run launchctl bootstrap")?;
-
-    if !status.success() {
-        bail!("launchctl bootstrap failed with exit status {status}");
-    }
-    Ok(())
-}
-
-fn uninstall_launchd_agent(paths: &AppPaths) -> Result<()> {
-    let uid = current_uid();
-    let target = format!("gui/{uid}/com.time.tracker");
-    let _ = Command::new("launchctl")
-        .args(["bootout", &target])
-        .status();
-    if paths.launchd_plist_path.exists() {
-        fs::remove_file(&paths.launchd_plist_path)?;
-    }
-    Ok(())
-}
-
-fn current_uid() -> String {
-    Command::new("id")
-        .arg("-u")
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "501".to_string())
 }
 
 /// Performs a lightweight local HTTP/1.1 GET probe against the daemon.
@@ -390,6 +300,17 @@ mod tests {
         assert!(plist.contains("<string>com.time.tracker</string>"));
         assert!(plist.contains("<string>/Applications/Time.app/Contents/MacOS/time</string>"));
         assert!(plist.contains("<string>/tmp/time-test</string>"));
+    }
+
+    #[test]
+    fn renders_systemd_unit_with_expected_paths() {
+        let dir = PathBuf::from("/tmp/time-linux");
+        let paths = AppPaths::resolve(Some(&dir)).expect("paths");
+        let exe = PathBuf::from("/usr/local/bin/time");
+        let unit = render_systemd_unit(&paths, &exe);
+        assert!(unit
+            .contains("ExecStart=\"/usr/local/bin/time\" --data-dir \"/tmp/time-linux\" daemon"));
+        assert!(unit.contains("WantedBy=default.target"));
     }
 
     #[test]

@@ -111,8 +111,8 @@ struct OverviewView: View {
         KpiCard(
             title: "Productivity Pulse",
             value: String(format: "%.1f", store.summary.productivityPulse),
-            delta: store.summary.productivityPulse >= 65 ? "High focus" : "Balanced",
-            tone: TimeTheme.emerald,
+            delta: TimeTheme.pulseLabel(pulse: store.summary.productivityPulse),
+            tone: TimeTheme.pulseColor(pulse: store.summary.productivityPulse),
             seed: 1
         )
         KpiCard(

@@ -1,5 +1,9 @@
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "windows")]
+pub mod windows;
 
 use crate::error::CollectorError;
 
@@ -22,6 +26,14 @@ pub struct PermissionStatus {
 
 /// Abstraction over OS-specific activity collection.
 pub trait PlatformWatcher: Send + Sync {
+    /// Human-readable OS name for diagnostics (e.g. `"macOS"`, `"Linux"`, `"Windows"`).
+    fn platform_name(&self) -> &'static str;
+
+    /// Optional OS-specific remediation hint when window-title permissions are missing.
+    fn permission_hint(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Captures the current frontmost application, window title (if permitted), idle time, and lock state.
     fn sample(&self) -> Result<ActivitySample, CollectorError>;
 
@@ -35,20 +47,32 @@ pub fn default_watcher() -> Box<dyn PlatformWatcher> {
     {
         Box::new(macos::MacosWatcher::new())
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        Box::new(linux::LinuxWatcher::new())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        Box::new(windows::WindowsWatcher::new())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
         Box::new(StubWatcher)
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 struct StubWatcher;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 impl PlatformWatcher for StubWatcher {
+    fn platform_name(&self) -> &'static str {
+        "Unsupported"
+    }
+
     fn sample(&self) -> Result<ActivitySample, CollectorError> {
         Err(CollectorError::Unavailable(
-            "activity collection is only implemented for macOS in Release 1".to_string(),
+            "activity collection is not implemented for this operating system".to_string(),
         ))
     }
 

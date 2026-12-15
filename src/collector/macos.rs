@@ -154,6 +154,14 @@ impl Default for MacosWatcher {
 }
 
 impl PlatformWatcher for MacosWatcher {
+    fn platform_name(&self) -> &'static str {
+        "macOS"
+    }
+
+    fn permission_hint(&self) -> Option<&'static str> {
+        Some("grant in System Settings -> Privacy & Security -> Accessibility")
+    }
+
     fn sample(&self) -> Result<ActivitySample, CollectorError> {
         let timestamp = Utc::now().timestamp();
         let idle_secs = query_idle_seconds();

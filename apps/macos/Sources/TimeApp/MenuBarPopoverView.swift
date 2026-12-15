@@ -194,7 +194,7 @@ struct MenuBarPopoverView: View {
                     Text("PULSE")
                         .font(.system(size: 9, weight: .semibold))
                         .tracking(1)
-                        .foregroundColor(TimeTheme.gold)
+                        .foregroundColor(TimeTheme.pulseColor(pulse: store.summary.productivityPulse))
                     Text("\(Int(store.summary.productivityPulse.rounded()))")
                         .font(.system(size: 19, weight: .bold, design: .monospaced))
                         .foregroundColor(TimeTheme.textPrimary)

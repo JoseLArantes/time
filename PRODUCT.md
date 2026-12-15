@@ -17,10 +17,11 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
   - Pre-persistence privacy filtering (`ignore` and `redact_title`), interval merging, and SQLite WAL storage (`schema_version = 3`).
   - Embedded 16-category macOS seed catalog (`src/storage/seed_catalog.tsv`) with productivity weights (`-2` to `+2`), `bundle_id` rules, `app_name` fallbacks, and browser `window_title` heuristics.
   - Secure `127.0.0.1:5600` REST API (`/api/v1/*`) with `0600` bearer token auth, strict CORS, and manual timer endpoints (`/api/v1/timer/*`).
-- **Native macOS Menu Bar App (`Time.app`, SwiftUI + AppKit)**:
+- **Native macOS Menu Bar App (`Time.app`, SwiftUI + AppKit + `TimeCore`)**:
+  - Auto-starts and supervises the bundled Rust daemon via `LocalDaemonRuntime` on launch.
   - Runs as a top menu bar icon (`LSUIElement = true`) with a live `HH:MM:SS` timer readout when a manual timer is active.
   - **Menu Bar Popover**: Quick Toggl-style `"What are you working on?"` input, 1-click start/stop/resume, active app & Accessibility status, today's Active Time & Pulse, and top 3 categories.
-  - **Activity Control Plane Window**: Responsive dark obsidian + champagne-gold desktop UI with **Overview** (Activity Flow canvas, KPI strip, area chart, category shares, recent spans), **Timer** (daily grouped entries, 1-click category pills, inline description edit, Toggl-style start/end/date popover, manual entry logging), **Timeline** (filters + JSON/CSV export), **Categories**, **Rules & Privacy**, and **Settings**.
+  - **Activity Control Plane Window**: Responsive dark obsidian + champagne-gold desktop UI with **Overview** (Activity Flow canvas, KPI strip, area chart with active/productive legends, category shares, equal-height telemetry panels, sequential-merged recent spans), **Timer** (daily grouped entries, 1-click category pills, inline description edit, Toggl-style start/end/date popover, manual entry logging), **Timeline** (filters + JSON/CSV export), **Reports & Invoices** (multi-source & productivity filters, grouping, rounding policies, invoice builder with issuer/client/rate, HTML & `WKWebView` PDF export), **Categories**, **Rules & Privacy**, and **Settings**.
 
 ---
 
@@ -68,7 +69,7 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 - **Idle & Lock Accuracy**: Configurable AFK/idle threshold (default 120s) and automatic screen-lock detection.
 - **Local Storage & Seed Catalog**: SQLite WAL (`v3`), interval merging, and 16-category macOS seed catalog (`seed_catalog.tsv`).
 - **Toggl-Style Manual Time Tracking**: Menu bar quick timer + Control Plane `Timer` view with inline editing and date/time popover.
-- **Categorization, Privacy & Exports**: Priority-ordered rules, pre-persistence redaction/ignore, `/api/v1/*` REST API, CLI (`start`, `stop`, `status`, `doctor`, `export`), and JSON/CSV export.
+- **Categorization, Privacy, Reports & Exports**: Compiled priority-ordered rules, pre-persistence redaction/ignore with write-invalidated caching, `/api/v1/*` REST API, CLI (`start`, `stop`, `status`, `doctor`, `export`), JSON/CSV export, and Reports & Invoices with HTML/PDF export.
 
 ### Release 2 — Rich Context & Insights
 - Opt-in browser domain/URL extraction (without full page content).
@@ -77,8 +78,8 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 - Optional media/call-aware idle suppression (e.g., avoid marking video calls or presentations as AFK).
 - Interactive OpenAPI documentation.
 
-### Release 3 — Cross-Platform & Ecosystem
-- Linux (Wayland & X11) and Windows collectors behind the shared `PlatformWatcher` trait.
+### Release 3 — Cross-Platform & Ecosystem (`Foundation Ready`)
+- Linux (Wayland & X11) and Windows collectors behind the shared `PlatformWatcher` trait (`src/collector/linux.rs`, `src/collector/windows.rs`) and desktop apps under `apps/linux/` and `apps/windows/`.
 - IDE / Git repository / project-level context detection.
 - Optional end-to-end encrypted sync between user-owned devices.
 

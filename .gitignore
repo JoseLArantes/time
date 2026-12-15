@@ -27,8 +27,7 @@
 api_token
 *.log
 
-# Frontend
-# Native macOS app & release bundle
-macos/.build/
-macos/.swiftpm/
+# Native desktop apps & release bundles
+apps/macos/.build/
+apps/macos/.swiftpm/
 /dist/

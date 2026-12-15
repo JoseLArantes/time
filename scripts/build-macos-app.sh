@@ -8,17 +8,92 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "==> Building Rust daemon (release)..."
-cargo build --release --manifest-path "$ROOT_DIR/Cargo.toml"
+ARCH=""
+SKIP_RUST=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --arch)
+            ARCH="${2:?--arch requires arm64 or x86_64}"
+            shift 2
+            ;;
+        --skip-rust)
+            SKIP_RUST=1
+            shift
+            ;;
+        *)
+            echo "Unknown argument: $1" >&2
+            echo "Usage: scripts/build-macos-app.sh [--arch arm64|x86_64] [--skip-rust]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+case "$ARCH" in
+    "")
+        RUST_TARGET=""
+        RUST_BIN="$ROOT_DIR/target/release/time"
+        ;;
+    arm64)
+        RUST_TARGET="aarch64-apple-darwin"
+        RUST_BIN="$ROOT_DIR/target/${RUST_TARGET}/release/time"
+        ;;
+    x86_64)
+        RUST_TARGET="x86_64-apple-darwin"
+        RUST_BIN="$ROOT_DIR/target/${RUST_TARGET}/release/time"
+        ;;
+    *)
+        echo "Unsupported --arch '$ARCH' (expected arm64 or x86_64)" >&2
+        exit 1
+        ;;
+esac
+
+VERSION="$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)"
+if [[ -z "$VERSION" ]]; then
+    echo "Failed to read version from Cargo.toml" >&2
+    exit 1
+fi
+
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+
+if [[ "$SKIP_RUST" -eq 0 ]]; then
+    echo "==> Building Rust daemon (release)..."
+    if [[ -n "$RUST_TARGET" ]]; then
+        if ! rustup target list --installed | grep -Fxq "$RUST_TARGET"; then
+            rustup target add "$RUST_TARGET"
+        fi
+        cargo build --release --locked --manifest-path "$ROOT_DIR/Cargo.toml" --target "$RUST_TARGET"
+    else
+        cargo build --release --locked --manifest-path "$ROOT_DIR/Cargo.toml"
+    fi
+fi
+
+if [[ ! -x "$RUST_BIN" ]]; then
+    echo "Rust binary not found at $RUST_BIN" >&2
+    exit 1
+fi
 
 echo "==> Building native macOS SwiftUI app (release)..."
-mkdir -p "$ROOT_DIR/macos/.build/module-cache"
-CLANG_MODULE_CACHE_PATH="$ROOT_DIR/macos/.build/module-cache" \
-SWIFTPM_MODULECACHE_OVERRIDE="$ROOT_DIR/macos/.build/module-cache" \
-swift build --package-path "$ROOT_DIR/macos" -c release --disable-sandbox
-
-SWIFT_BIN="$ROOT_DIR/macos/.build/release/TimeApp"
-RUST_BIN="$ROOT_DIR/target/release/time"
+mkdir -p "$ROOT_DIR/apps/macos/.build/module-cache"
+SWIFT_BUILD_ARGS=(
+    build
+    --package-path "$ROOT_DIR/apps/macos"
+    -c release
+    --disable-sandbox
+    --show-bin-path
+)
+if [[ -n "$ARCH" ]]; then
+    SWIFT_BUILD_ARGS+=(--arch "$ARCH")
+fi
+SWIFT_BIN_DIR="$(
+    CLANG_MODULE_CACHE_PATH="$ROOT_DIR/apps/macos/.build/module-cache" \
+    SWIFTPM_MODULECACHE_OVERRIDE="$ROOT_DIR/apps/macos/.build/module-cache" \
+    swift "${SWIFT_BUILD_ARGS[@]}" | tail -n 1 | tr -d '\r'
+)"
+SWIFT_BIN="${SWIFT_BIN_DIR}/TimeApp"
+if [[ ! -x "$SWIFT_BIN" ]]; then
+    echo "Swift binary not found at $SWIFT_BIN" >&2
+    exit 1
+fi
 
 echo "==> Assembling $APP_DIR..."
 rm -rf "$APP_DIR"
@@ -38,7 +113,7 @@ if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_W_SVG" ]; then
     TMP_ICON_DIR="$(mktemp -d)"
     SQUARE_PNG="$TMP_ICON_DIR/square_1024.png"
 
-    CLANG_MODULE_CACHE_PATH="$ROOT_DIR/macos/.build/module-cache" \
+    CLANG_MODULE_CACHE_PATH="$ROOT_DIR/apps/macos/.build/module-cache" \
     swift - "$LOGO_SVG" "$LOGO_W_SVG" "$RESOURCES_DIR" "$SQUARE_PNG" <<'SWIFT'
 import AppKit
 import Foundation
@@ -82,7 +157,11 @@ final class SvgRenderer: NSObject, WKNavigationDelegate {
             self.webView.loadHTMLString(html, baseURL: nil)
         }
 
+        let deadline = Date().addingTimeInterval(20)
         while sem.wait(timeout: .now() + 0.01) == .timedOut {
+            if Date() > deadline {
+                return nil
+            }
             RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
         }
         return resultImage
@@ -230,7 +309,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>__TIME_VERSION__</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
@@ -243,6 +322,8 @@ cat > "$CONTENTS_DIR/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+sed -i '' "s/__TIME_VERSION__/${VERSION}/" "$CONTENTS_DIR/Info.plist"
+
 touch "$APP_DIR"
 
 echo "==> Ad-hoc code-signing $APP_DIR..."
@@ -250,5 +331,11 @@ codesign --force --sign - "$MACOS_DIR/time"
 codesign --force --sign - "$MACOS_DIR/TimeApp"
 codesign --force --sign - --identifier com.time.tracker.app "$APP_DIR"
 
+BUNDLE_ARCH="${ARCH:-$(uname -m)}"
+ZIP_PATH="$DIST_DIR/Time-${VERSION}-macos-${BUNDLE_ARCH}.zip"
+rm -f "$ZIP_PATH"
+ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+
 echo "==> Built $APP_DIR"
+echo "==> Wrote $ZIP_PATH"
 echo "Run with: open \"$APP_DIR\""

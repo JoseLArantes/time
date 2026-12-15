@@ -2,23 +2,23 @@
 
 ## System Overview
 
-Time consists of a lightweight Rust tracking daemon/CLI (`time`) and a native macOS menu bar application (`Time.app` / `TimeApp`). When launched from `Time.app`, the SwiftUI app spawns the bundled `Contents/MacOS/time daemon` directly as a child process so macOS TCC Accessibility permissions are inherited cleanly, and communicates over the local REST API (`127.0.0.1:5600`).
+Time consists of a lightweight Rust tracking daemon/CLI (`time`) and a native macOS menu bar application (`Time.app` / `TimeApp`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`).
 
 ```mermaid
 flowchart LR
-    Collector["macOS PlatformWatcher"] --> Pipeline["Event Pipeline (Idle/Lock Filter, Privacy Redactor, Interval Merger)"]
-    Pipeline --> Storage["SQLite (WAL, v3)"]
-    Storage --> Rules["Rule & Aggregation Engine"]
-    Rules --> API["Local REST API (127.0.0.1)"]
-    API --> Consumers["Time.app (Menu Bar + Control Plane) / CLI"]
+    Collector["macOS PlatformWatcher"] --> Pipeline["ActivityPipeline (Idle/Lock Filter, Privacy Redactor, Interval Merger, SampleOutcome)"]
+    Pipeline --> Storage["Storage Facade (SQLite WAL v3 + Privacy Rule Cache)"]
+    Storage --> Analytics["Analytics & CompiledRuleSet"]
+    Analytics --> API["Thin HTTP Adapter (127.0.0.1) / CLI"]
+    API --> Consumers["Time.app (TimeCore + LocalDaemonRuntime + SwiftUI)"]
 ```
 
 ---
 
 ## Stack (Release 1)
 
-- **Daemon & API (Rust)**: `tokio`, `axum` + `tower-http` (CORS, timeouts), `rusqlite` (bundled SQLite, WAL mode), `serde` + `toml`, `tracing`, `clap`, `thiserror`, `anyhow`, `regex`, and direct C/ObjC FFI (`CoreGraphics`, `ApplicationServices`, `AppKit`, `CoreFoundation`) isolated behind `PlatformWatcher`.
-- **Native macOS UI (Swift)**: SwiftUI + AppKit (`macOS 13+`, `MenuBarExtra` with `LSUIElement = true`), `URLSession` async API client, and native `NSSavePanel` exports.
+- **Daemon, Analytics & API (Rust)**: `tokio`, `axum` + `tower-http` (CORS, timeouts), `rusqlite` (bundled SQLite, WAL mode), `serde` + `toml`, `tracing`, `clap`, `thiserror`, `anyhow`, `regex` (pre-compiled in `CompiledRuleSet`), and direct C/ObjC FFI (`CoreGraphics`, `ApplicationServices`, `AppKit`, `CoreFoundation`) isolated behind `PlatformWatcher`.
+- **Native macOS UI & Core (Swift)**: `TimeCore` pure Swift library (`Models`, `SpanQueryFilter`, `ReportEngine`, `DaemonClient` protocol seam) + `TimeCoreTests` (`XCTest`), and `TimeApp` SwiftUI + AppKit (`macOS 13+`, `MenuBarExtra` with `LSUIElement = true`), `LocalDaemonRuntime` (single persistent `URLSession` + `Process` supervision), `WebKit` (`WKWebView` PDF report rendering & SVG icon rasterization), and native `NSSavePanel` exports.
 
 ---
 
@@ -35,9 +35,13 @@ src/
 ├── cli/               # Thin clap CLI adapter (status, doctor, export, daemon/start/stop dispatch)
 ├── collector/
 │   ├── mod.rs         # PlatformWatcher trait & OS-agnostic ActivitySample
-│   └── macos.rs       # CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
-├── config/            # Config loading, defaults, 0700/0600 paths, token management
-├── daemon/            # Foreground daemon orchestration, local probe, macOS launchd supervision
+│   ├── macos.rs       # macOS: CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
+│   ├── linux.rs       # Linux collector scaffold (X11/Wayland planned)
+│   └── windows.rs     # Windows collector scaffold (Win32/UIAutomation planned)
+├── config/            # Cross-platform config, defaults, 0700/0600 paths, token management
+├── daemon/
+│   ├── mod.rs         # Foreground daemon orchestration & local HTTP probe
+│   └── autostart.rs   # OS autostart & process control (launchd / systemd / Windows)
 ├── pipeline/          # Idle/lock filter, privacy redactor, interval merger, SampleOutcome
 ├── storage/
 │   ├── mod.rs         # Storage facade + write-invalidated privacy rule cache
@@ -50,10 +54,15 @@ src/
 ├── rules/             # Category & productivity rule matching + pre-persistence privacy
 └── api/               # Axum router, bearer auth middleware, CORS, thin v1 handlers
 
-macos/Sources/TimeCore/ # Pure Swift domain models, ReportEngine, SpanQueryFilter, DaemonClient seam
-macos/Sources/TimeApp/  # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
-macos/Tests/TimeCoreTests/ # XCTest unit suite for TimeCore
-scripts/build-macos-app.sh # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
+apps/
+├── macos/
+│   ├── Sources/TimeCore/     # Pure Swift domain models, ReportEngine, SpanQueryFilter, DaemonClient seam
+│   ├── Sources/TimeApp/      # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
+│   └── Tests/TimeCoreTests/  # XCTest unit suite for TimeCore
+├── linux/                    # Planned Linux desktop app
+└── windows/                  # Planned Windows desktop app
+scripts/build-macos-app.sh    # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
+scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app
 ```
 
 **Platform Isolation Rule**: All macOS-specific frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) must reside exclusively in `src/collector/macos.rs` behind the `PlatformWatcher` trait so future Linux/Windows backends can be added without touching the pipeline, storage, or API layers.
@@ -135,6 +144,22 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 | `POST/PUT/DELETE` | `/api/v1/timer/entries` | Create, edit, or delete manual time entries |
 | `GET` | `/api/v1/export` | Export activity data as JSON or CSV |
 
+### Runtime Performance & Caching
+
+- **Pre-Compiled Categorization (`CompiledRuleSet`)**: `src/analytics/mod.rs` sorts rules once (`priority DESC, id ASC`), compiles `Regex` patterns once, and indexes categories by ID per summary/timeline query rather than recompiling regexes per span.
+- **Write-Invalidated Privacy Cache**: `Storage` holds an `Arc<RwLock<Option<Vec<PrivacyRule>>>>` populated on first read and invalidated on `create_privacy_rule`, `update_privacy_rule`, and `delete_privacy_rule`, eliminating SQLite privacy-table queries on every 5-second heartbeat.
+- **Canonical `SampleOutcome`**: `ActivityPipeline::process_sample` returns `SampleOutcome` (`is_afk`, `is_screen_locked`, `timestamp`, `app_name`, `ignored`), so `src/daemon/mod.rs` updates `SharedDaemonStatus` without duplicating AFK threshold logic.
+
+### Native macOS App Architecture (`apps/macos/`)
+
+- **`TimeCore` (Pure Library Target)**: Owns `Models`, `Formatters`, `SpanQueryFilter` (shared sequential span merging and search filtering for `OverviewView` and `TimelineView`), `ReportEngine` / `ReportSnapshot` (single source of truth for manual+auto joining, rounding policies, grouping, and invoice billing math), and the `DaemonClient` protocol seam.
+- **`TimeApp` (Executable Target)**: Thin SwiftUI views, `ReportExporter` (HTML/PDF rendering from `ReportSnapshot`), `AppStore` (UI state and polling), and `LocalDaemonRuntime` (implements `DaemonClient` with a single persistent `URLSession`, token discovery, and `Process` supervision).
+
+### Automated Verification
+
+- **Rust (`cargo test`)**: 18 unit tests across `analytics`, `daemon`, `pipeline`, `rules`, and `storage` + 4 Axum integration tests in `tests/api_integration.rs`.
+- **Swift (`swift test --package-path apps/macos`)**: 6 `XCTest` unit tests in `TimeCoreTests` covering rounding policies, sequential span merging, `SpanQueryFilter`, `ReportEngine`, `Formatters`, and the `DaemonClient` seam.
+
 ---
 
 ## macOS Integration & Permissions
@@ -142,7 +167,7 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 - **App Focus**: CoreGraphics `CGWindowListCopyWindowInfo` (layer-0 frontmost window owner PID) paired with `NSRunningApplication` for live app detection in headless daemons without an `NSRunLoop`, falling back to `NSWorkspace`.
 - **Idle / AFK Detection**: `CGEventSourceSecondsSinceLastEventType` to measure time since last keyboard/mouse event.
 - **Screen Lock**: `CGSessionCopyCurrentDictionary` (`CGSSessionScreenIsLocked`) to detect locked-screen sessions.
-- **Window Titles & TCC Inheritance**: Accessibility API (`AXUIElement`) for the focused window's title. `Time.app` bundles `time` in `Contents/MacOS/time`, ad-hoc code-signs the bundle (`com.time.tracker.app`), and spawns `time daemon` as a direct child process so macOS TCC attributes Accessibility permission cleanly. If Accessibility permission is denied or revoked, Time falls back to app-level tracking without panicking.
+- **Window Titles & TCC Inheritance**: Accessibility API (`AXUIElement`) for the focused window's title. `Time.app` bundles `time` in `Contents/MacOS/time`, ad-hoc code-signs the bundle (`com.time.tracker.app`), and spawns `time daemon` as a direct child process so macOS TCC attributes Accessibility permission cleanly. Because ad-hoc builds change the binary CDHash on each rebuild, re-granting Accessibility after rebuilding requires removing and re-adding `dist/Time.app` in **System Settings → Privacy & Security → Accessibility** (or running `tccutil reset Accessibility com.time.tracker.app`). If Accessibility permission is denied or revoked, Time falls back to app-level tracking without panicking.
 - **Background Execution**: Managed directly by `Time.app` or installed via CLI as a user `launchd` `LaunchAgent` (`~/Library/LaunchAgents/com.time.tracker.plist`).
 
 ---

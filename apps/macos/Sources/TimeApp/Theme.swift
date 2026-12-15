@@ -28,6 +28,18 @@ enum TimeTheme {
         if score < 0 { return coral }
         return gold
     }
+
+    static func pulseColor(pulse: Double) -> Color {
+        if pulse >= 70 { return emerald }
+        if pulse >= 45 { return gold }
+        return coral
+    }
+
+    static func pulseLabel(pulse: Double) -> String {
+        if pulse >= 70 { return "High focus" }
+        if pulse >= 45 { return "Balanced" }
+        return "Distracted"
+    }
 }
 
 extension Color {

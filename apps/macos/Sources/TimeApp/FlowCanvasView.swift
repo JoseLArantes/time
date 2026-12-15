@@ -125,7 +125,8 @@ struct FlowCanvasView: View {
     }
 
     private var orbitalCenter: some View {
-        ZStack {
+        let pulseColor = TimeTheme.pulseColor(pulse: productivityPulse)
+        return ZStack {
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
 
@@ -139,7 +140,7 @@ struct FlowCanvasView: View {
                 let innerRect = CGRect(x: center.x - 74, y: center.y - 74, width: 148, height: 148)
                 context.stroke(
                     Path(ellipseIn: innerRect),
-                    with: .color(TimeTheme.gold.opacity(0.26)),
+                    with: .color(pulseColor.opacity(0.28)),
                     lineWidth: 1
                 )
 
@@ -202,7 +203,7 @@ struct FlowCanvasView: View {
                 Text("PULSE")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.5)
-                    .foregroundColor(TimeTheme.gold)
+                    .foregroundColor(pulseColor)
                 Text(Formatters.duration(totalActiveSecs))
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(TimeTheme.textMuted)
@@ -211,15 +212,15 @@ struct FlowCanvasView: View {
             .frame(width: 128, height: 128)
             .background(
                 RadialGradient(
-                    colors: [TimeTheme.gold.opacity(0.18), TimeTheme.panel.opacity(0.95)],
+                    colors: [pulseColor.opacity(0.22), TimeTheme.panel.opacity(0.95)],
                     center: .center,
                     startRadius: 4,
                     endRadius: 68
                 )
             )
             .clipShape(Circle())
-            .overlay(Circle().stroke(TimeTheme.gold.opacity(0.32), lineWidth: 1))
-            .shadow(color: TimeTheme.gold.opacity(0.18), radius: 22)
+            .overlay(Circle().stroke(pulseColor.opacity(0.36), lineWidth: 1))
+            .shadow(color: pulseColor.opacity(0.22), radius: 22)
         }
     }
 

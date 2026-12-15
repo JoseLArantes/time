@@ -59,7 +59,7 @@ impl Config {
     }
 }
 
-/// Resolved filesystem paths for Time's state, configuration, and launchd plist.
+/// Resolved filesystem paths for Time's state, configuration, and OS autostart manifest.
 #[derive(Debug, Clone)]
 pub struct AppPaths {
     pub data_dir: PathBuf,
@@ -68,7 +68,7 @@ pub struct AppPaths {
     pub token_path: PathBuf,
     pub pid_path: PathBuf,
     pub log_path: PathBuf,
-    pub launchd_plist_path: PathBuf,
+    pub autostart_path: PathBuf,
 }
 
 impl AppPaths {
@@ -82,14 +82,8 @@ impl AppPaths {
             },
         };
 
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .ok_or(ConfigError::MissingHomeDir)?;
-
-        let launchd_plist_path = home
-            .join("Library")
-            .join("LaunchAgents")
-            .join("com.time.tracker.plist");
+        let home = resolve_home_dir()?;
+        let autostart_path = default_autostart_path(&home);
 
         Ok(Self {
             config_path: data_dir.join("config.toml"),
@@ -98,28 +92,73 @@ impl AppPaths {
             pid_path: data_dir.join("time.pid"),
             log_path: data_dir.join("time.log"),
             data_dir,
-            launchd_plist_path,
+            autostart_path,
         })
     }
 
-    /// Ensures the data directory exists with `0700` permissions.
+    /// Ensures the data directory exists with restrictive permissions (`0700` on Unix).
     pub fn ensure_dirs(&self) -> Result<(), ConfigError> {
         ensure_secure_dir(&self.data_dir)
     }
 }
 
-fn default_data_dir() -> Result<PathBuf, ConfigError> {
-    let home = std::env::var_os("HOME")
+fn resolve_home_dir() -> Result<PathBuf, ConfigError> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|val| !val.is_empty())
         .map(PathBuf::from)
-        .ok_or(ConfigError::MissingHomeDir)?;
+        .ok_or(ConfigError::MissingHomeDir)
+}
+
+fn default_data_dir() -> Result<PathBuf, ConfigError> {
+    let home = resolve_home_dir()?;
 
     if cfg!(target_os = "macos") {
         Ok(home
             .join("Library")
             .join("Application Support")
             .join("time"))
+    } else if cfg!(target_os = "windows") {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .filter(|val| !val.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Local"));
+        Ok(base.join("time"))
     } else {
-        Ok(home.join(".local").join("share").join("time"))
+        let base = std::env::var_os("XDG_DATA_HOME")
+            .filter(|val| !val.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local").join("share"));
+        Ok(base.join("time"))
+    }
+}
+
+fn default_autostart_path(home: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") {
+        home.join("Library")
+            .join("LaunchAgents")
+            .join("com.time.tracker.plist")
+    } else if cfg!(target_os = "windows") {
+        let appdata = std::env::var_os("APPDATA")
+            .filter(|val| !val.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"));
+        appdata
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Startup")
+            .join("Time.cmd")
+    } else {
+        let config_home = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|val| !val.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".config"));
+        config_home
+            .join("systemd")
+            .join("user")
+            .join("time.service")
     }
 }
 
@@ -250,4 +289,28 @@ pub fn load_or_create_token(paths: &AppPaths) -> Result<String, ConfigError> {
     let token = hex::encode(bytes);
     write_secure_file(&paths.token_path, format!("{token}\n").as_bytes())?;
     Ok(token)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn resolves_explicit_data_dir_and_creates_token() {
+        let dir = tempdir().expect("tempdir");
+        let paths = AppPaths::resolve(Some(dir.path())).expect("paths");
+        assert_eq!(paths.data_dir, dir.path());
+        assert_eq!(paths.config_path, dir.path().join("config.toml"));
+        assert_eq!(paths.db_path, dir.path().join("time.db"));
+
+        let cfg = load_or_create_config(&paths).expect("config");
+        assert!(cfg.is_loopback_host());
+        assert_eq!(cfg.port, DEFAULT_PORT);
+
+        let token1 = load_or_create_token(&paths).expect("token1");
+        let token2 = load_or_create_token(&paths).expect("token2");
+        assert_eq!(token1.len(), 64);
+        assert_eq!(token1, token2);
+    }
 }
