@@ -32,7 +32,7 @@ pub enum Commands {
 
     /// Start the daemon in the background (or install/enable OS login autostart).
     Start {
-        /// Install and enable the OS background autostart service (launchd on macOS, systemd on Linux).
+        /// Install and enable the OS background autostart service (launchd, systemd, or the Windows Startup folder).
         #[arg(long, alias = "install-launchd")]
         install_autostart: bool,
     },

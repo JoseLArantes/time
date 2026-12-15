@@ -71,6 +71,56 @@ WantedBy=default.target
     )
 }
 
+/// Renders a hidden Windows Startup command that launches the daemon.
+pub fn render_windows_startup_cmd(exe: &Path, data_dir: &Path) -> String {
+    let script = format!(
+        "Start-Process -FilePath {exe} -ArgumentList '--data-dir',{data},'daemon' -WindowStyle Hidden",
+        exe = ps_single_quote(&exe.display().to_string()),
+        data = ps_single_quote(&data_dir.display().to_string()),
+    );
+    format!(
+        "@echo off\r\npowershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand {}\r\n",
+        utf16_le_base64(&script)
+    )
+}
+
+fn ps_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn utf16_le_base64(value: &str) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let bytes: Vec<u8> = value
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i + 3 <= bytes.len() {
+        let n = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8) | bytes[i + 2] as u32;
+        out.push(ALPHABET[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHABET[((n >> 12) & 0x3F) as usize] as char);
+        out.push(ALPHABET[((n >> 6) & 0x3F) as usize] as char);
+        out.push(ALPHABET[(n & 0x3F) as usize] as char);
+        i += 3;
+    }
+    let rest = bytes.len() - i;
+    if rest == 1 {
+        let n = (bytes[i] as u32) << 16;
+        out.push(ALPHABET[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHABET[((n >> 12) & 0x3F) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if rest == 2 {
+        let n = ((bytes[i] as u32) << 16) | ((bytes[i + 1] as u32) << 8);
+        out.push(ALPHABET[((n >> 18) & 0x3F) as usize] as char);
+        out.push(ALPHABET[((n >> 12) & 0x3F) as usize] as char);
+        out.push(ALPHABET[((n >> 6) & 0x3F) as usize] as char);
+        out.push('=');
+    }
+    out
+}
+
 /// Installs and enables the OS-specific background autostart service.
 pub fn install_autostart(paths: &AppPaths, exe: &Path) -> Result<()> {
     #[cfg(target_os = "macos")]
@@ -126,8 +176,13 @@ pub fn install_autostart(paths: &AppPaths, exe: &Path) -> Result<()> {
 
     #[cfg(target_os = "windows")]
     {
-        let _ = (paths, exe);
-        bail!("Windows autostart installation is not yet implemented");
+        if let Some(parent) = paths.autostart_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let cmd = render_windows_startup_cmd(exe, &paths.data_dir);
+        fs::write(&paths.autostart_path, cmd)
+            .with_context(|| format!("failed to write {}", paths.autostart_path.display()))?;
+        Ok(())
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -212,4 +267,73 @@ fn current_uid() -> String {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "501".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::render_windows_startup_cmd;
+
+    #[test]
+    fn windows_startup_cmd_hides_the_daemon_and_quotes_paths() {
+        let cmd = render_windows_startup_cmd(
+            Path::new(r"C:\Program Files\Time\time.exe"),
+            Path::new(r"C:\Users\Ada's PC\AppData\Local\time"),
+        );
+        assert!(cmd.starts_with("@echo off\r\n"));
+        assert!(cmd.contains("powershell.exe -NoProfile -WindowStyle Hidden -EncodedCommand "));
+        let encoded = cmd
+            .lines()
+            .nth(1)
+            .and_then(|line| line.rsplit(' ').next())
+            .expect("encoded command");
+        let script = decode_utf16_le_base64(encoded.trim());
+        assert!(script.contains(r"'C:\Program Files\Time\time.exe'"));
+        assert!(script.contains(r"'C:\Users\Ada''s PC\AppData\Local\time'"));
+        assert!(script.contains("'--data-dir'"));
+        assert!(script.contains("'daemon'"));
+        assert!(script.contains("-WindowStyle Hidden"));
+    }
+
+    fn decode_utf16_le_base64(value: &str) -> String {
+        fn val(byte: u8) -> u8 {
+            match byte {
+                b'A'..=b'Z' => byte - b'A',
+                b'a'..=b'z' => byte - b'a' + 26,
+                b'0'..=b'9' => byte - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => 0,
+            }
+        }
+        let bytes: Vec<u8> = value.bytes().filter(|byte| *byte != b'=').collect();
+        let mut raw = Vec::new();
+        let mut i = 0;
+        while i + 4 <= bytes.len() {
+            let n = ((val(bytes[i]) as u32) << 18)
+                | ((val(bytes[i + 1]) as u32) << 12)
+                | ((val(bytes[i + 2]) as u32) << 6)
+                | val(bytes[i + 3]) as u32;
+            raw.push((n >> 16) as u8);
+            raw.push((n >> 8) as u8);
+            raw.push(n as u8);
+            i += 4;
+        }
+        if bytes.len() - i == 2 {
+            let n = ((val(bytes[i]) as u32) << 18) | ((val(bytes[i + 1]) as u32) << 12);
+            raw.push((n >> 16) as u8);
+        } else if bytes.len() - i == 3 {
+            let n = ((val(bytes[i]) as u32) << 18)
+                | ((val(bytes[i + 1]) as u32) << 12)
+                | ((val(bytes[i + 2]) as u32) << 6);
+            raw.push((n >> 16) as u8);
+            raw.push((n >> 8) as u8);
+        }
+        let units: Vec<u16> = raw
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16(&units).expect("utf16 script")
+    }
 }

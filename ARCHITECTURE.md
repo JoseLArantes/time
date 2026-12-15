@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Time consists of a lightweight Rust tracking daemon/CLI (`time`) and a native macOS menu bar application (`Time.app` / `TimeApp`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`).
+Time consists of a lightweight Rust tracking daemon/CLI (`time`), a native macOS menu bar application (`Time.app` / `TimeApp`), and an unpackaged Windows tray app (`apps/windows/TimeApp`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`). The Windows tray app does the same with `time.exe --data-dir %LOCALAPPDATA%\time daemon` and `CreateNoWindow`, and stops only the child it spawned.
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,7 @@ flowchart LR
     Pipeline --> Storage["Storage Facade (SQLite WAL v3 + Privacy Rule Cache)"]
     Storage --> Analytics["Analytics & CompiledRuleSet"]
     Analytics --> API["Thin HTTP Adapter (127.0.0.1) / CLI"]
-    API --> Consumers["Time.app (TimeCore + LocalDaemonRuntime + SwiftUI)"]
+    API --> Consumers["Time.app and the Windows tray app"]
 ```
 
 ---
@@ -19,6 +19,7 @@ flowchart LR
 
 - **Daemon, Analytics & API (Rust)**: `tokio`, `axum` + `tower-http` (CORS, timeouts), `rusqlite` (bundled SQLite, WAL mode), `serde` + `toml`, `tracing`, `clap`, `thiserror`, `anyhow`, `regex` (pre-compiled in `CompiledRuleSet`), and direct C/ObjC FFI (`CoreGraphics`, `ApplicationServices`, `AppKit`, `CoreFoundation`) isolated behind `PlatformWatcher`.
 - **Native macOS UI & Core (Swift)**: `TimeCore` pure Swift library (`Models`, `SpanQueryFilter`, `ReportEngine`, `DaemonClient` protocol seam) + `TimeCoreTests` (`XCTest`), and `TimeApp` SwiftUI + AppKit (`macOS 13+`, `MenuBarExtra` with `LSUIElement = true`), `LocalDaemonRuntime` (single persistent `URLSession` + `Process` supervision), `WebKit` (`WKWebView` PDF report rendering & SVG icon rasterization), and native `NSSavePanel` exports.
+- **Windows tray (WinUI 3, unpackaged)**: `net8.0-windows10.0.19041.0`, `WindowsPackageType=None`, Windows App SDK from NuGet. `Shell_NotifyIconW` owns the tray icon. The flyout calls the same `/api/v1/health`, `/status`, `/summary`, `/categories`, and `/timer/*` routes. There is no MSIX package.
 
 ---
 
@@ -37,11 +38,12 @@ src/
 │   ├── mod.rs         # PlatformWatcher trait & OS-agnostic ActivitySample
 │   ├── macos.rs       # macOS: CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
 │   ├── linux.rs       # Linux collector scaffold (X11/Wayland planned)
-│   └── windows.rs     # Windows collector scaffold (Win32/UIAutomation planned)
+│   ├── win_identity.rs # OS-independent Windows exe, idle, and lock helpers
+│   └── windows.rs     # Windows: foreground window, frame host, idle, session lock
 ├── config/            # Cross-platform config, defaults, 0700/0600 paths, token management
 ├── daemon/
 │   ├── mod.rs         # Foreground daemon orchestration & local HTTP probe
-│   └── autostart.rs   # OS autostart & process control (launchd / systemd / Windows)
+│   └── autostart.rs   # launchd, systemd, and a hidden Windows Startup command
 ├── pipeline/          # Idle/lock filter, privacy redactor, interval merger, SampleOutcome
 ├── storage/
 │   ├── mod.rs         # Storage facade + write-invalidated privacy rule cache
@@ -60,12 +62,14 @@ apps/
 │   ├── Sources/TimeApp/      # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
 │   └── Tests/TimeCoreTests/  # XCTest unit suite for TimeCore
 ├── linux/                    # Planned Linux desktop app
-└── windows/                  # Planned Windows desktop app
+└── windows/
+    ├── TimeApp/              # Unpackaged WinUI 3 tray app
+    └── package.sh            # Publishes TimeApp and zips it with time.exe
 scripts/build-macos-app.sh    # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
-scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app
+scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app; Windows runs apps/windows/package.sh
 ```
 
-**Platform Isolation Rule**: All macOS-specific frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) must reside exclusively in `src/collector/macos.rs` behind the `PlatformWatcher` trait so future Linux/Windows backends can be added without touching the pipeline, storage, or API layers.
+**Platform Isolation Rule**: macOS frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) stay in `src/collector/macos.rs`. Win32 (`GetForegroundWindow`, process image, `WTSQuerySessionInformationW`, `SHGetPropertyStoreForWindow`, version resources) stays in `src/collector/windows.rs`. Both sit behind `PlatformWatcher`, so the pipeline, storage, and API do not see OS types.
 
 ---
 
@@ -157,7 +161,7 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 
 ### Automated Verification
 
-- **Rust (`cargo test`)**: 18 unit tests across `analytics`, `daemon`, `pipeline`, `rules`, and `storage` + 4 Axum integration tests in `tests/api_integration.rs`.
+- **Rust (`cargo test`)**: library tests across `analytics`, `collector` (including the OS-independent Windows identity helpers), `daemon`, `pipeline`, `rules`, and `storage`, plus Axum integration tests in `tests/api_integration.rs`. The Windows job also calls `WindowsWatcher::sample()` once and only asserts that it does not panic.
 - **Swift (`swift test --package-path apps/macos`)**: 6 `XCTest` unit tests in `TimeCoreTests` covering rounding policies, sequential span merging, `SpanQueryFilter`, `ReportEngine`, `Formatters`, and the `DaemonClient` seam.
 
 ---
@@ -169,6 +173,18 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 - **Screen Lock**: `CGSessionCopyCurrentDictionary` (`CGSSessionScreenIsLocked`) to detect locked-screen sessions.
 - **Window Titles & TCC Inheritance**: Accessibility API (`AXUIElement`) for the focused window's title. `Time.app` bundles `time` in `Contents/MacOS/time`, ad-hoc code-signs the bundle (`com.time.tracker.app`), and spawns `time daemon` as a direct child process so macOS TCC attributes Accessibility permission cleanly. Because ad-hoc builds change the binary CDHash on each rebuild, re-granting Accessibility after rebuilding requires removing and re-adding `dist/Time.app` in **System Settings → Privacy & Security → Accessibility** (or running `tccutil reset Accessibility com.time.tracker.app`). If Accessibility permission is denied or revoked, Time falls back to app-level tracking without panicking.
 - **Background Execution**: Managed directly by `Time.app` or installed via CLI as a user `launchd` `LaunchAgent` (`~/Library/LaunchAgents/com.time.tracker.plist`).
+
+---
+
+## Windows Integration
+
+- **Foreground window**: `GetForegroundWindow` normalized with `GetAncestor(GA_ROOT)`. `ApplicationFrameHost.exe` / `ApplicationFrameWindow` is resolved to the hosted `Windows.UI.Core.CoreWindow` child process.
+- **Identity**: `bundle_id` is the AppUserModelID from `SHGetPropertyStoreForWindow` when one is present, otherwise the exe file name. `app_name` is the version-resource ProductName, then the exe stem. Window titles are never logged.
+- **Elevated apps**: if `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` fails, the sample keeps the window title and uses a fallback app name. It does not panic.
+- **Idle and lock**: idle comes from `GetLastInputInfo` (tick wrap handled). Lock comes from `WTSQuerySessionInformationW` session flags, with `LockApp.exe` / `LogonUI.exe` as a fallback.
+- **Permissions**: `check_permissions` reports whether an interactive desktop is visible. Windows has no Accessibility prompt.
+- **Autostart**: `time start --install-autostart` writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Time.cmd`, a hidden PowerShell launch of `time.exe --data-dir <data> daemon`. The tray's **Run at login** writes a separate `TimeApp.cmd`.
+- **Tray supervision**: on launch the app probes `GET /api/v1/health`. If that fails, it starts the `time.exe` beside `TimeApp.exe` with `CreateNoWindow`. Quit stops only that child. The bearer token is read from `%LOCALAPPDATA%\time\api_token`.
 
 ---
 

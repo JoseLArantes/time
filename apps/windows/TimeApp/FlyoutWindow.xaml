@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="TimeApp.FlyoutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Time">
+    <Border Background="#FF060709" Padding="18,16,18,14">
+        <StackPanel Spacing="14">
+            <Grid>
+                <TextBlock Text="Time" FontSize="18" FontWeight="SemiBold" Foreground="#FFF2F4F8" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <TextBlock x:Name="ConnectionText" Text="Offline" Foreground="#FFE06C75" VerticalAlignment="Center" FontSize="13"/>
+                    <Button x:Name="StartDaemonButton" Content="Start" Click="OnStartDaemon" Padding="12,4" Background="#FFE8B86D" Foreground="#FF060709" BorderThickness="0"/>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="#FF98A2B3" FontSize="12"/>
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="Current app" Foreground="#FF5D6678" FontSize="11"/>
+                <TextBlock x:Name="CurrentAppText" Text="—" Foreground="#FFF2F4F8" FontSize="15" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <StackPanel Spacing="8">
+                <TextBox
+                    x:Name="DescriptionBox"
+                    PlaceholderText="What are you working on?"
+                    Background="#FF11141B"
+                    Foreground="#FFF2F4F8"
+                    BorderBrush="#1CFFFFFF"
+                    PlaceholderForeground="#FF5D6678"/>
+                <ComboBox
+                    x:Name="CategoryBox"
+                    HorizontalAlignment="Stretch"
+                    PlaceholderText="Category"
+                    DisplayMemberPath="Name"
+                    Background="#FF11141B"
+                    Foreground="#FFF2F4F8"
+                    BorderBrush="#1CFFFFFF"/>
+                <Button
+                    x:Name="TimerButton"
+                    Content="Start"
+                    Click="OnTimerClick"
+                    HorizontalAlignment="Stretch"
+                    Padding="0,8"
+                    Background="#FFE8B86D"
+                    Foreground="#FF060709"
+                    BorderThickness="0"
+                    FontWeight="SemiBold"/>
+            </StackPanel>
+
+            <Border Background="#FF11141B" CornerRadius="12" Padding="12">
+                <StackPanel Spacing="8">
+                    <Grid>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Today" Foreground="#FF5D6678" FontSize="11"/>
+                            <TextBlock x:Name="ActiveTimeText" Text="0m" Foreground="#FFF2F4F8" FontSize="22" FontWeight="SemiBold"/>
+                        </StackPanel>
+                        <StackPanel HorizontalAlignment="Right" Spacing="2">
+                            <TextBlock Text="Pulse" Foreground="#FF5D6678" FontSize="11" HorizontalAlignment="Right"/>
+                            <TextBlock x:Name="PulseText" Text="—" Foreground="#FFE8B86D" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Right"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock x:Name="Category1Text" Foreground="#FF98A2B3" FontSize="12"/>
+                    <TextBlock x:Name="Category2Text" Foreground="#FF98A2B3" FontSize="12"/>
+                    <TextBlock x:Name="Category3Text" Foreground="#FF98A2B3" FontSize="12"/>
+                </StackPanel>
+            </Border>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ToggleSwitch x:Name="LoginSwitch" Grid.Column="0" Header="Run at login" Toggled="OnLoginToggled" Foreground="#FFF2F4F8"/>
+                <Button Grid.Column="1" Content="Quit" Click="OnQuit" VerticalAlignment="Center" Background="Transparent" Foreground="#FF98A2B3" BorderThickness="0"/>
+            </Grid>
+        </StackPanel>
+    </Border>
+</Window>

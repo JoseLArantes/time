@@ -3,8 +3,8 @@
 [![CI](https://github.com/JoseLArantes/time/actions/workflows/ci.yml/badge.svg)](https://github.com/JoseLArantes/time/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/JoseLArantes/time?style=flat-square&label=release&color=E8B86D)](https://github.com/JoseLArantes/time/releases)
 [![Downloads](https://img.shields.io/github/downloads/JoseLArantes/time/total?style=flat-square&label=downloads&color=34D399)](https://github.com/JoseLArantes/time/releases)
-![Platforms](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Linux%20%26%20Windows%20soon-blue?style=flat-square)
-![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI-0F172A?style=flat-square)
+![Platforms](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Windows%2010%2B%20%7C%20Linux%20soon-blue?style=flat-square)
+![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI%20%C2%B7%20WinUI-0F172A?style=flat-square)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20Local%20%C2%B7%20SQLite-10B981?style=flat-square)
 
 **Time** is a private, automatic time tracker for your computer. It quietly records which apps and projects you spend your time on, lets you start a 1-click manual timer whenever you want, and turns your day into clean reports and client-ready invoices — **without ever sending your data to the cloud**.
@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | **macOS** (13+) | **Available now** | Native menu bar app (`Time.app`) + background tracker |
 | **Linux** | **Coming soon** | Core engine & systemd autostart ready; desktop app in progress |
-| **Windows** | **Coming soon** | Core engine & folder layout ready; desktop app in progress |
+| **Windows** (10+) | **Available now** | Tray app + background daemon. The full Control Plane window is later |
 
 ---
 
@@ -38,9 +38,16 @@
      2. Click **`+`** (or toggle **Time** on) and select **Time.app**.
    - You can skip this step anytime — Time still tracks app usage and manual timers without it.
 
-### Linux & Windows
+### Windows
 
-Native desktop installers for **Linux** and **Windows** are coming soon. The shared tracking engine, database, and local API are already structured for cross-platform support.
+1. Download `Time-<version>-windows-x86_64.zip` from a release, or build it with `scripts/package-release.sh` on Windows.
+2. Unzip it and run **TimeApp.exe**. A **Time** icon appears in the notification area.
+3. Click the icon for the quick timer, the current app, and today's active time and pulse. **Run at login** starts the tray app. The daemon can also be installed on its own with `time start --install-autostart`, which writes a separate Startup command.
+4. Windows reads the foreground window from the interactive desktop. There is no Accessibility prompt. If an app is running elevated, Time keeps the window title and falls back when the process path cannot be opened.
+
+### Linux
+
+A native Linux desktop app is coming soon. The shared tracking engine, database, and local API already run on Linux, including systemd autostart.
 
 ---
 
@@ -60,9 +67,10 @@ Native desktop installers for **Linux** and **Windows** are coming soon. The sha
 
 - `src/` — Cross-platform Rust core (`analytics`, `api`, `cli`, `collector/{macos,linux,windows}`, `config`, `daemon`, `pipeline`, `rules`, `storage`)
 - `apps/macos/` — Native SwiftUI + AppKit app (`TimeCore` library, `TimeApp`, and `TimeCoreTests`)
-- `apps/linux/` & `apps/windows/` — Upcoming native desktop clients
+- `apps/windows/` — Unpackaged WinUI 3 tray app (`TimeApp`) that supervises `time.exe`
+- `apps/linux/` — Upcoming native desktop client
 - `scripts/build-macos-app.sh` — Builds the release Rust binary and signed `dist/Time.app` bundle (`--arch arm64|x86_64`)
-- `scripts/package-release.sh` — Builds a versioned CLI archive for one Rust target. On macOS it also builds `Time.app`. An executable `apps/<os>/package.sh` is run when present, so Linux and Windows desktop apps can join the same pipeline later.
+- `scripts/package-release.sh` — Builds a versioned CLI archive for one Rust target. On macOS it also builds `Time.app`. On Windows, `apps/windows/package.sh` publishes the tray app and writes `dist/Time-<version>-windows-x86_64.zip`.
 
 ### Build from Source
 
@@ -102,7 +110,7 @@ Pull requests and merges to `main` run `cargo fmt`, Clippy, Rust tests, and the 
 | macOS Apple silicon (`aarch64-apple-darwin`) | `time` CLI and `Time.app` |
 | macOS Intel (`x86_64-apple-darwin`) | `time` CLI and `Time.app` |
 | Linux x86_64 and arm64 | `time` CLI |
-| Windows x86_64 | `time` CLI |
+| Windows x86_64 | `time` CLI and `Time-<version>-windows-x86_64.zip` (tray app + daemon) |
 
 ```bash
 bash scripts/package-release.sh x86_64-unknown-linux-gnu

@@ -4,7 +4,7 @@ Instructions for AI coding agents working in the **Time** repository.
 
 ## Project Overview
 
-**Time** is a local-first, privacy-by-design time tracker built in Rust (inspired by RescueTime). It runs as a background daemon, stores activity spans in local SQLite, and serves data over a secure local REST API for external frontends and the CLI. Release 1 targets **macOS**.
+**Time** is a local-first, privacy-by-design time tracker built in Rust (inspired by RescueTime). It runs as a background daemon, stores activity spans in local SQLite, and serves data over a secure local REST API for external frontends and the CLI. Release 1 targets **macOS**. Windows ships a tray app and collector; the Windows Control Plane is later.
 
 Read these baseline documents before making architectural or feature changes:
 - [PRODUCT.md](PRODUCT.md) — Product vision, principles, performance targets, and release roadmap.
@@ -16,10 +16,11 @@ Read these baseline documents before making architectural or feature changes:
 
 1. **Strict Platform Isolation**
    - All macOS-specific APIs (`NSWorkspace`, `CoreGraphics`, `AXUIElement`, `launchd` helpers) must live behind the `PlatformWatcher` trait inside `src/collector/`.
+   - All Win32 APIs (`GetForegroundWindow`, `WTSQuerySessionInformationW`, property stores, version resources) must live in `src/collector/windows.rs` behind the same trait.
    - Never leak OS-specific types into `pipeline`, `storage`, `rules`, or `api`.
 
 2. **Minimal `unsafe` Surface**
-   - Avoid `unsafe` outside small, well-documented FFI wrappers in `src/collector/macos.rs`.
+   - Avoid `unsafe` outside small, well-documented FFI wrappers in `src/collector/macos.rs` and `src/collector/windows.rs`.
    - Every `unsafe` block must include a `// SAFETY: ...` comment explaining the invariants.
 
 3. **Low Resource Footprint**

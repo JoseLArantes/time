@@ -7,10 +7,9 @@
 # containing the `time` binary. macOS targets, when packaged on macOS, also
 # build Time.app via scripts/build-macos-app.sh.
 #
-# Desktop clients that are not ready yet can plug into the same pipeline later
-# by adding an executable package.sh:
+# An executable platform hook runs after the CLI archive when present:
+#   apps/windows/package.sh  — WinUI tray app (Time-<version>-windows-x86_64.zip)
 #   apps/linux/package.sh
-#   apps/windows/package.sh
 #   apps/macos/package.sh
 # The hook receives TARGET, VERSION, and DIST_DIR in the environment and runs
 # after the CLI archive (and, on macOS, after Time.app) is produced.

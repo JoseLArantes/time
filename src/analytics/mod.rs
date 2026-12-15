@@ -244,7 +244,7 @@ pub fn compute_summary(
             },
         )
         .collect();
-    by_category.sort_by(|a, b| b.duration_secs.cmp(&a.duration_secs));
+    by_category.sort_by_key(|summary| std::cmp::Reverse(summary.duration_secs));
 
     let mut by_app: Vec<AppSummary> = app_totals
         .into_iter()
@@ -254,7 +254,7 @@ pub fn compute_summary(
             duration_secs,
         })
         .collect();
-    by_app.sort_by(|a, b| b.duration_secs.cmp(&a.duration_secs));
+    by_app.sort_by_key(|summary| std::cmp::Reverse(summary.duration_secs));
 
     // Normalized RescueTime-style pulse on [0, 100] from average score in [-2, 2].
     let productivity_pulse = if total_active_secs > 0 {

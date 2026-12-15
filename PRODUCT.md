@@ -2,7 +2,7 @@
 
 ## Vision & Positioning
 
-**Time** is a local-first, privacy-by-design, ultra-lightweight time tracker built in Rust with a native macOS menu bar app (`Time.app`). Combining **RescueTime-style automatic activity tracking** with **Toggl-style manual time tracking**, it runs silently in the background, stores all data locally in SQLite, and serves both automatic spans and manual entries over a secure local REST API.
+**Time** is a local-first, privacy-by-design, ultra-lightweight time tracker built in Rust with a native macOS menu bar app (`Time.app`) and a Windows notification-area app (`TimeApp`). Combining **RescueTime-style automatic activity tracking** with **Toggl-style manual time tracking**, it runs silently in the background, stores all data locally in SQLite, and serves both automatic spans and manual entries over a secure local REST API.
 
 Unlike cloud-first trackers, Time keeps 100% of your behavioral data on your machine, consumes minimal CPU and memory, and separates data collection from presentation.
 
@@ -22,6 +22,11 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
   - Runs as a top menu bar icon (`LSUIElement = true`) with a live `HH:MM:SS` timer readout when a manual timer is active.
   - **Menu Bar Popover**: Quick Toggl-style `"What are you working on?"` input, 1-click start/stop/resume, active app & Accessibility status, today's Active Time & Pulse, and top 3 categories.
   - **Activity Control Plane Window**: Responsive dark obsidian + champagne-gold desktop UI with **Overview** (Activity Flow canvas, KPI strip, area chart with active/productive legends, category shares, equal-height telemetry panels, sequential-merged recent spans), **Timer** (daily grouped entries, 1-click category pills, inline description edit, Toggl-style start/end/date popover, manual entry logging), **Timeline** (filters + JSON/CSV export), **Reports & Invoices** (multi-source & productivity filters, grouping, rounding policies, invoice builder with issuer/client/rate, HTML & `WKWebView` PDF export), **Categories**, **Rules & Privacy**, and **Settings**.
+- **Windows tray app (`TimeApp`, WinUI 3, unpackaged)**:
+  - Supervises a bundled `time.exe` the same way the menu bar app supervises the macOS daemon, and talks to `127.0.0.1:5600`.
+  - Notification-area flyout: live/offline, quick timer, current app, today's active time, pulse, and top 3 categories, plus Run at login.
+  - Foreground-window collector (`GetForegroundWindow`, UWP frame-host resolution, idle, and session lock) with an app-level fallback when an elevated process cannot be opened.
+  - The Windows Control Plane (reports, invoices, rules, and the rest of the macOS window) is later. The seed catalog is still macOS bundle IDs, so most Windows apps stay uncategorized until Windows rules exist.
 
 ---
 
@@ -78,8 +83,10 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 - Optional media/call-aware idle suppression (e.g., avoid marking video calls or presentations as AFK).
 - Interactive OpenAPI documentation.
 
-### Release 3 — Cross-Platform & Ecosystem (`Foundation Ready`)
-- Linux (Wayland & X11) and Windows collectors behind the shared `PlatformWatcher` trait (`src/collector/linux.rs`, `src/collector/windows.rs`) and desktop apps under `apps/linux/` and `apps/windows/`.
+### Release 3 — Cross-Platform & Ecosystem (`Windows tray shipped`)
+- Windows collector and unpackaged tray app (`apps/windows/`). The Windows Control Plane remains later.
+- Linux (Wayland & X11) collector behind the shared `PlatformWatcher` trait (`src/collector/linux.rs`) and a desktop app under `apps/linux/`.
+- Windows categorization rules for exe names and AppUserModelIDs (the seed catalog is still macOS bundle IDs).
 - IDE / Git repository / project-level context detection.
 - Optional end-to-end encrypted sync between user-owned devices.
 
@@ -88,5 +95,5 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 ## Release 1 Non-Goals
 
 - Cloud sync, user accounts, or hosted dashboards.
-- Linux and Windows support.
+- Linux desktop app, and the Windows Control Plane.
 - AI/LLM-based automatic categorization.
