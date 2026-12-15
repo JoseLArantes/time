@@ -1,0 +1,34 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Note: Cargo.lock is intentionally NOT ignored because Time is a binary application.
+# Commit Cargo.lock once the Cargo project is initialized for reproducible builds.
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Local databases & runtime data
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+# Secrets, tokens & environment files
+.env
+.env.*
+*.token
+api_token
+*.log
+
+# Frontend
+# Native macOS app & release bundle
+macos/.build/
+macos/.swiftpm/
+/dist/
