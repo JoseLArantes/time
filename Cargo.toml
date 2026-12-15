@@ -2,6 +2,8 @@
 name = "time-tracker"
 version = "0.1.0"
 edition = "2021"
+authors = ["Jose Arantes <https://github.com/JoseLArantes>"]
+license = "MIT"
 description = "Local-first, privacy-by-design time tracker daemon and REST API"
 
 [lib]

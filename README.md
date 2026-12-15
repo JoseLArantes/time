@@ -1,5 +1,12 @@
 # Time
 
+[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/OWNER/REPO?style=flat-square&label=release&color=E8B86D)](https://github.com/OWNER/REPO/releases)
+[![Downloads](https://img.shields.io/github/downloads/OWNER/REPO/total?style=flat-square&label=downloads&color=34D399)](https://github.com/OWNER/REPO/releases)
+![Platforms](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Linux%20%26%20Windows%20soon-blue?style=flat-square)
+![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI-0F172A?style=flat-square)
+![Privacy](https://img.shields.io/badge/privacy-100%25%20Local%20%C2%B7%20SQLite-10B981?style=flat-square)
+
 **Time** is a private, automatic time tracker for your computer. It quietly records which apps and projects you spend your time on, lets you start a 1-click manual timer whenever you want, and turns your day into clean reports and client-ready invoices — **without ever sending your data to the cloud**.
 
 ---
@@ -104,6 +111,10 @@ bash scripts/package-release.sh x86_64-unknown-linux-gnu
 ### Releases
 
 [release-please](https://github.com/googleapis/release-please) opens a Release PR from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. The first release is **v1.0.0** (`release-as` in `release-please-config.json`). After that release is merged, remove `release-as` so later versions bump from commit types (`feat` minor, `fix` patch, `feat!` major). CI fails on `main` once `v1.0.0` exists if `release-as` is still set. Merging the Release PR tags the version and attaches the platform packages to the GitHub release.
+
+### License
+
+Time is released under the [MIT License](LICENSE). Copyright (c) 2026 [Jose Arantes](https://github.com/JoseLArantes).
 
 ### Further Reading
 

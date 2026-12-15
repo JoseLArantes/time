@@ -1,0 +1,29 @@
+<svg viewBox="0 0 100 100" width="256" height="256" fill="none"
+     xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Multiplier">
+  
+  <defs>
+    <!-- The Mask: Creates the 45-degree escape aperture in the top right -->
+    <mask id="aperture">
+      <rect x="0" y="0" width="100" height="100" fill="white"/>
+      <!-- The subtractive wedge -->
+      <polygon points="50,50 120,-20 120,50" fill="black"/>
+    </mask>
+  </defs>
+
+  <!-- MASKED GROUP: The Multiplier Field ($c^2$) -->
+  <g mask="url(#aperture)">
+    <!-- Inner Ring -->
+    <rect x="32" y="32" width="36" height="36" rx="8" 
+          stroke="#FFFFFF" stroke-width="4" />
+    <!-- Outer Ring -->
+    <rect x="14" y="14" width="72" height="72" rx="14" 
+          stroke="#FFFFFF" stroke-width="4" />
+  </g>
+
+  <!-- THE CORE: Mass ($m$) -->
+  <rect x="44" y="44" width="12" height="12" rx="3" fill="#FFFFFF"/>
+
+  <!-- THE VECTOR: Energy ($E$) escaping the aperture -->
+  <line x1="54" y1="46" x2="88" y2="12" 
+        stroke="#FF6B2C" stroke-width="4" stroke-linecap="round"/>
+</svg>

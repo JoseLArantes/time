@@ -79,15 +79,22 @@ SWIFT_BUILD_ARGS=(
     --package-path "$ROOT_DIR/apps/macos"
     -c release
     --disable-sandbox
-    --show-bin-path
 )
 if [[ -n "$ARCH" ]]; then
-    SWIFT_BUILD_ARGS+=(--arch "$ARCH")
+    # Separate scratch dir so an arm64 build cannot satisfy an x86_64 (or the reverse) from cache.
+    SWIFT_BUILD_ARGS+=(
+        --scratch-path "$ROOT_DIR/apps/macos/.build/${ARCH}"
+        --triple "${ARCH}-apple-macosx${MACOSX_DEPLOYMENT_TARGET}"
+    )
 fi
+# `--show-bin-path` prints the product directory without compiling, so build first.
+CLANG_MODULE_CACHE_PATH="$ROOT_DIR/apps/macos/.build/module-cache" \
+SWIFTPM_MODULECACHE_OVERRIDE="$ROOT_DIR/apps/macos/.build/module-cache" \
+swift "${SWIFT_BUILD_ARGS[@]}"
 SWIFT_BIN_DIR="$(
     CLANG_MODULE_CACHE_PATH="$ROOT_DIR/apps/macos/.build/module-cache" \
     SWIFTPM_MODULECACHE_OVERRIDE="$ROOT_DIR/apps/macos/.build/module-cache" \
-    swift "${SWIFT_BUILD_ARGS[@]}" | tail -n 1 | tr -d '\r'
+    swift "${SWIFT_BUILD_ARGS[@]}" --show-bin-path | tail -n 1 | tr -d '\r'
 )"
 SWIFT_BIN="${SWIFT_BIN_DIR}/TimeApp"
 if [[ ! -x "$SWIFT_BIN" ]]; then

@@ -67,6 +67,10 @@ case "$TARGET" in
         ;;
 esac
 
+if [[ ! -s "$ARCHIVE" ]]; then
+    echo "Archive was not created: $ARCHIVE" >&2
+    exit 1
+fi
 echo "==> Wrote $ARCHIVE"
 
 if [[ "$TARGET" == *-apple-darwin && "$(uname -s)" == "Darwin" ]]; then

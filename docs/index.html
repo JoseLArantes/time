@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Time — Private, Automatic Time Tracking &amp; Invoicing for macOS</title>
+    <meta
+      name="description"
+      content="Time quietly records your active apps, pairs them with a 1-click manual timer, and exports client-ready HTML & PDF invoices — 100% private on your own computer."
+    />
+    <meta name="theme-color" content="#060709" />
+    <link rel="icon" type="image/svg+xml" href="./assets/time_logo_w.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!--
+      THESIS: Time proves how a silent local daemon and 1-click menu bar timer turn raw app activity into billable clarity without touching the cloud.
+      OWN-WORLD: Deep Obsidian (#060709 / #0C0E12) surfaces with 1px hairline borders, Champagne Gold (#E8B86D), Emerald (#34D399), and Coral (#E06C75) semantic telemetry accents, Bricolage Grotesque display, Manrope prose, and JetBrains Mono for clocks and measurements.
+      STORY: Visitors see the live Activity Flow and Productivity Pulse respond to real workday states, try the menu bar timer and invoice rounding studio firsthand, and leave ready to install Time.app.
+      FIRST VIEWPORT: Top navigation bar with SVG mark and Download for macOS CTA, followed by an asymmetric two-column stage: left headline, value proposition, and primary download action; right interactive 3-preset Activity Flow and dynamic Pulse orb instrument.
+      FORM: Interactive Control Plane Telemetry Stage (dealt index 3, seed key 4a6b4d18).
+      FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+    -->
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="Time home">
+          <img src="./assets/time_logo_w.svg" alt="" width="24" height="24" />
+          <span class="brand-name">TIME</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#rhythm">How it works</a>
+          <a href="#reports">Reports &amp; Invoices</a>
+          <a href="#privacy">Privacy &amp; Platforms</a>
+          <a href="#install">Install</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="btn btn-primary" href="#install">Download for macOS</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- FIRST VIEWPORT: Asymmetric Obsidian Telemetry Stage -->
+      <section class="hero-stage">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1>Know where your day went. Keep every second on your machine.</h1>
+            <p class="hero-lead">
+              Time quietly tracks active apps in the background, pairs them with a 1-click menu bar
+              timer, and turns your work into client-ready HTML and PDF invoices — with zero cloud
+              uploads.
+            </p>
+
+            <div class="hero-cta-row">
+              <a class="btn btn-primary btn-lg" href="#install">
+                <svg class="icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path
+                    d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 14.5v1a1.5 1.5 0 001.5 1.5h9a1.5 1.5 0 001.5-1.5v-1"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                Download for macOS
+              </a>
+              <a class="btn btn-ghost btn-lg" href="#rhythm">See how it works</a>
+            </div>
+
+            <dl class="hero-facts">
+              <div>
+                <dt>Platform</dt>
+                <dd>macOS 13+ now · Linux &amp; Windows soon</dd>
+              </div>
+              <div>
+                <dt>Footprint</dt>
+                <dd class="mono">&lt; 1% CPU · ~8.7 MB app</dd>
+              </div>
+              <div>
+                <dt>Storage</dt>
+                <dd>100% local SQLite</dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- Interactive Activity Flow & Dynamic Pulse Instrument -->
+          <div class="telemetry-stage" aria-label="Interactive Activity Flow preview">
+            <div class="stage-toolbar">
+              <div class="preset-group" role="group" aria-label="Workday scenarios">
+                <button
+                  type="button"
+                  class="preset-btn is-active"
+                  data-preset="deep"
+                  aria-pressed="true"
+                >
+                  Deep Focus
+                </button>
+                <button
+                  type="button"
+                  class="preset-btn"
+                  data-preset="balanced"
+                  aria-pressed="false"
+                >
+                  Balanced Day
+                </button>
+                <button
+                  type="button"
+                  class="preset-btn"
+                  data-preset="distracted"
+                  aria-pressed="false"
+                >
+                  Tab-Hopping
+                </button>
+              </div>
+              <span class="synthetic-tag">Interactive preview · illustrative data</span>
+            </div>
+
+            <div class="flow-board" id="flowBoard" data-tone="emerald">
+              <div class="flow-col" aria-label="Active applications">
+                <div class="flow-col-head">
+                  <span>Inputs</span>
+                  <span class="mono">active apps</span>
+                </div>
+                <ul class="flow-list" id="flowInputs"></ul>
+              </div>
+
+              <div class="flow-center">
+                <svg class="flow-wires" viewBox="0 0 300 220" preserveAspectRatio="none" aria-hidden="true">
+                  <!-- Left curves (inputs -> orb) -->
+                  <path class="wire wire-in" d="M 0 34 C 55 34, 65 110, 108 110" />
+                  <path class="wire wire-in is-dim" d="M 0 84 C 55 84, 65 110, 108 110" />
+                  <path class="wire wire-in is-dim" d="M 0 136 C 55 136, 65 110, 108 110" />
+                  <path class="wire wire-in is-dim" d="M 0 186 C 55 186, 65 110, 108 110" />
+                  <!-- Right curves (orb -> outcomes) -->
+                  <path class="wire wire-out" id="wireOut0" d="M 192 110 C 235 110, 245 34, 300 34" />
+                  <path class="wire wire-out" id="wireOut1" d="M 192 110 C 235 110, 245 84, 300 84" />
+                  <path class="wire wire-out" id="wireOut2" d="M 192 110 C 235 110, 245 136, 300 136" />
+                  <path class="wire wire-out" id="wireOut3" d="M 192 110 C 235 110, 245 186, 300 186" />
+                </svg>
+
+                <div class="pulse-orb" id="pulseOrb">
+                  <span class="pulse-score mono" id="pulseScore">88</span>
+                  <span class="pulse-word">PULSE</span>
+                  <span class="pulse-state" id="pulseState">High focus</span>
+                </div>
+              </div>
+
+              <div class="flow-col" aria-label="Categorized outcomes">
+                <div class="flow-col-head">
+                  <span>Outcomes</span>
+                  <span class="mono">by category</span>
+                </div>
+                <ul class="flow-list" id="flowOutcomes"></ul>
+              </div>
+            </div>
+
+            <div class="stage-caption">
+              <span>Productivity Pulse updates live from your category weights (-2 to +2).</span>
+              <span class="mono" id="pulseActiveTime">4h 12m active</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 2: Automatic + Manual Timer in One Rhythm -->
+      <section id="rhythm" class="section-band">
+        <div class="container split-layout">
+          <!-- Interactive Menu Bar Quick Timer -->
+          <div class="menubar-demo">
+            <div class="menubar-strip">
+              <div class="menubar-pill">
+                <img src="./assets/time_logo_w.svg" alt="" width="13" height="13" />
+                <span class="mono" id="menuBarClock">00:24:18</span>
+              </div>
+            </div>
+
+            <div class="popover-panel">
+              <div class="popover-top">
+                <div class="popover-brand">
+                  <img src="./assets/time_logo_w.svg" alt="" width="14" height="14" />
+                  <span>TIME</span>
+                </div>
+                <span class="live-badge">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  LIVE
+                </span>
+              </div>
+
+              <div class="timer-input-box">
+                <div class="timer-entry-row">
+                  <label class="sr-only" for="demoTaskInput">What are you working on?</label>
+                  <input
+                    id="demoTaskInput"
+                    type="text"
+                    value="Client brand audit &amp; proposal"
+                    placeholder="What are you working on?"
+                  />
+                  <button
+                    type="button"
+                    class="play-btn"
+                    id="demoPlayBtn"
+                    aria-label="Start or pause timer"
+                  >
+                    <svg id="demoPlayIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                      <rect x="3.5" y="3" width="3" height="10" rx="0.8" />
+                      <rect x="9.5" y="3" width="3" height="10" rx="0.8" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="cat-pills" role="group" aria-label="Timer category">
+                  <button type="button" class="cat-pill is-selected" data-cat="Design &amp; Graphics">
+                    Design
+                  </button>
+                  <button type="button" class="cat-pill" data-cat="Software Development">
+                    Development
+                  </button>
+                  <button type="button" class="cat-pill" data-cat="Writing &amp; Docs">
+                    Writing
+                  </button>
+                  <button type="button" class="cat-pill" data-cat="Meetings">
+                    Meetings
+                  </button>
+                </div>
+
+                <div class="timer-running-row">
+                  <span id="demoRunningLabel">Design &amp; Graphics</span>
+                  <span class="mono" id="demoRunningClock">00:24:18</span>
+                </div>
+              </div>
+
+              <div class="now-tracking-row">
+                <div>
+                  <div class="now-app">Zed</div>
+                  <div class="now-title">ReportEngine.swift — Time</div>
+                </div>
+                <span class="mono now-age">just now</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="editorial-copy">
+            <h2>Automatic context meets a 1-click manual timer.</h2>
+            <p>
+              Most trackers force you to choose: either remember to start a stopwatch every single
+              time, or live with noisy raw app logs. Time combines both.
+            </p>
+            <ul class="detail-list">
+              <li>
+                <strong>Zero-friction background capture:</strong> Detects your active app and
+                window title, pauses automatically when you lock your screen or step away, and
+                merges sequential spans so timelines stay readable.
+              </li>
+              <li>
+                <strong>Toggl-style menu bar control:</strong> Start, stop, or resume a named task
+                from the macOS menu bar in under two seconds, or adjust start and end times inside
+                the Control Plane.
+              </li>
+              <li>
+                <strong>16 pre-seeded categories:</strong> Ships with curated macOS rules and
+                retroactive productivity weights (-2 to +2) — tweak a rule once and your entire
+                history updates immediately.
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 3: Reports & Invoices Studio -->
+      <section id="reports" class="section-band">
+        <div class="container split-layout split-reverse">
+          <div class="editorial-copy">
+            <h2>Turn tracked hours into client-ready reports and invoices.</h2>
+            <p>
+              Combine automatic activity and manual timer entries in one place. Filter by date
+              range, category, or productivity level, apply your billing rounding policy, add your
+              name and hourly rate, and export crisp HTML or PDF documents.
+            </p>
+            <div class="export-badges">
+              <span class="spec-chip">HTML Export</span>
+              <span class="spec-chip">PDF Export</span>
+              <span class="spec-chip">CSV &amp; JSON</span>
+              <span class="spec-chip">Issuer &amp; Client Fields</span>
+            </div>
+          </div>
+
+          <div class="invoice-studio" aria-label="Interactive billing and rounding preview">
+            <div class="studio-controls">
+              <div class="control-block">
+                <span class="control-label">Rounding policy</span>
+                <div class="seg-group" role="group" aria-label="Rounding policy">
+                  <button
+                    type="button"
+                    class="seg-btn is-active"
+                    data-rounding="exact"
+                    aria-pressed="true"
+                  >
+                    Exact
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-rounding="up15"
+                    aria-pressed="false"
+                  >
+                    Round up 15m
+                  </button>
+                </div>
+              </div>
+
+              <div class="control-block">
+                <span class="control-label">Hourly rate</span>
+                <div class="seg-group" role="group" aria-label="Hourly rate">
+                  <button
+                    type="button"
+                    class="seg-btn is-active"
+                    data-rate="100"
+                    aria-pressed="true"
+                  >
+                    $100/hr
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    data-rate="150"
+                    aria-pressed="false"
+                  >
+                    $150/hr
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <table class="ledger-table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th class="num">Exact</th>
+                  <th class="num">Billable</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody id="invoiceRows"></tbody>
+            </table>
+
+            <div class="invoice-total-bar">
+              <div>
+                <span class="total-caption">Total Due · Invoice Preview</span>
+                <span class="mono total-hours" id="invoiceTotalHours">3.37 hrs</span>
+              </div>
+              <span class="mono total-figure" id="invoiceTotalAmount">$337.00</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 4: Privacy Ledger & Multi-Platform Roadmap -->
+      <section id="privacy" class="section-band">
+        <div class="container">
+          <div class="section-intro">
+            <h2>Built private from the database up.</h2>
+            <p>
+              Every record stays inside a local SQLite database on your machine. No accounts, no
+              telemetry, and no background network calls.
+            </p>
+          </div>
+
+          <div class="ledger-grid">
+            <div class="ledger-row">
+              <div class="ledger-key">On-device storage</div>
+              <div class="ledger-val">
+                Crash-safe SQLite (WAL mode) with owner-only file permissions (<code>0600</code>).
+              </div>
+            </div>
+            <div class="ledger-row">
+              <div class="ledger-key">Pre-persistence redaction</div>
+              <div class="ledger-val">
+                Privacy rules drop ignored apps or strip sensitive window titles (like password
+                managers and private browsing) before anything reaches disk.
+              </div>
+            </div>
+            <div class="ledger-row">
+              <div class="ledger-key">Localhost-only API</div>
+              <div class="ledger-val">
+                Binds strictly to <code>127.0.0.1</code> with a per-install bearer token and strict
+                CORS protection.
+              </div>
+            </div>
+            <div class="ledger-row">
+              <div class="ledger-key">Silent resource budget</div>
+              <div class="ledger-val">
+                Rust background daemon targets <code>&lt; 1%</code> average CPU and
+                <code>&lt; 20 MB</code> memory, merging consecutive spans instead of spamming writes.
+              </div>
+            </div>
+          </div>
+
+          <div class="platform-strip" aria-label="Platform availability">
+            <div class="platform-item is-available">
+              <div>
+                <h3>macOS 13+</h3>
+                <p>Native menu bar app, Control Plane, and bundled Rust daemon.</p>
+              </div>
+              <span class="status-pill status-ready">Available now</span>
+            </div>
+            <div class="platform-item">
+              <div>
+                <h3>Linux</h3>
+                <p>Shared Rust core &amp; systemd autostart ready; X11/Wayland app next.</p>
+              </div>
+              <span class="status-pill">Coming soon</span>
+            </div>
+            <div class="platform-item">
+              <div>
+                <h3>Windows</h3>
+                <p>Shared Rust core &amp; folder structure ready; Win32/UIAutomation app next.</p>
+              </div>
+              <span class="status-pill">Coming soon</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 5: Install & Get Started -->
+      <section id="install" class="section-band install-band">
+        <div class="container">
+          <div class="section-intro">
+            <h2>Install Time on macOS in two minutes.</h2>
+            <p>
+              Requires macOS 13 (Ventura) or newer. No account signup or cloud setup required.
+            </p>
+          </div>
+
+          <ol class="install-steps">
+            <li>
+              <div class="step-head">Move <strong>Time.app</strong> to Applications</div>
+              <p>
+                Download the latest macOS release archive (or build from source below), unzip it,
+                and drag <code>Time.app</code> into your <strong>Applications</strong> folder.
+              </p>
+            </li>
+            <li>
+              <div class="step-head">Launch from your menu bar</div>
+              <p>
+                Open <strong>Time</strong>. Its icon appears in the top-right menu bar and the
+                background tracker starts automatically.
+              </p>
+            </li>
+            <li>
+              <div class="step-head">Optional: Enable window &amp; tab titles</div>
+              <p>
+                Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong> and
+                enable <strong>Time</strong> if you want browser tab and document titles recorded.
+              </p>
+            </li>
+          </ol>
+
+          <details class="source-box">
+            <summary>Building from source? (Rust toolchain + Xcode / Swift 5.9+)</summary>
+            <pre><code>git clone &lt;your-repo-url&gt;
+cd time
+./scripts/build-macos-app.sh
+open dist/Time.app</code></pre>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="./assets/time_logo_w.svg" alt="" width="18" height="18" />
+          <span>Time · Local-first activity &amp; billing</span>
+        </div>
+        <div class="footer-links">
+          <a href="#top">Back to top</a>
+          <a href="#install">macOS Install</a>
+          <a href="#privacy">Privacy</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
