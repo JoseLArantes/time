@@ -10,16 +10,22 @@ use crate::error::CollectorError;
 
 type CFTypeRef = *const c_void;
 type CFStringRef = *const c_void;
+type CFArrayRef = *const c_void;
 type CFDictionaryRef = *const c_void;
 type CFBooleanRef = *const c_void;
+type CFNumberRef = *const c_void;
 type AXUIElementRef = *const c_void;
 type ObjCId = *mut c_void;
 type ObjCSel = *const c_void;
 type ObjCClass = *const c_void;
 
 const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+const K_CF_NUMBER_SINT32_TYPE: i32 = 3;
+const K_CF_NUMBER_SINT64_TYPE: i32 = 4;
 const K_CG_EVENT_SOURCE_STATE_HID_SYSTEM_STATE: i32 = 1;
 const K_CG_ANY_INPUT_EVENT_TYPE: u32 = u32::MAX;
+const K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY: u32 = 1 << 0;
+const K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS: u32 = 1 << 4;
 const K_AX_ERROR_SUCCESS: i32 = 0;
 
 #[link(name = "objc")]
@@ -54,16 +60,22 @@ extern "C" {
     fn CFStringGetLength(the_string: CFStringRef) -> isize;
     fn CFStringGetMaximumSizeForEncoding(length: isize, encoding: u32) -> isize;
     fn CFDictionaryGetValue(the_dict: CFDictionaryRef, key: *const c_void) -> *const c_void;
+    fn CFArrayGetCount(the_array: CFArrayRef) -> isize;
+    fn CFArrayGetValueAtIndex(the_array: CFArrayRef, idx: isize) -> *const c_void;
+    fn CFNumberGetValue(number: CFNumberRef, the_type: i32, value_ptr: *mut c_void) -> bool;
     fn CFBooleanGetValue(boolean: CFBooleanRef) -> bool;
     fn CFGetTypeID(cf: CFTypeRef) -> usize;
     fn CFBooleanGetTypeID() -> usize;
     fn CFStringGetTypeID() -> usize;
+    fn CFNumberGetTypeID() -> usize;
+    fn CFDictionaryGetTypeID() -> usize;
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGEventSourceSecondsSinceLastEventType(state_id: i32, event_type: u32) -> f64;
     fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
+    fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> CFArrayRef;
 }
 
 #[link(name = "ApplicationServices", kind = "framework")]
@@ -221,6 +233,20 @@ fn query_screen_locked() -> bool {
 
 fn query_frontmost_app() -> Result<(Option<String>, String, Option<i32>), CollectorError> {
     let _pool = AutoreleasePool::new();
+
+    // Prefer CoreGraphics window list so headless daemons without an NSRunLoop still see live app switches.
+    if let Some((pid, owner_name)) = query_topmost_window_owner() {
+        if let Some((bundle_id, localized_name)) = running_app_metadata(pid) {
+            let app_name = localized_name
+                .or(owner_name)
+                .or_else(|| bundle_id.clone())
+                .unwrap_or_else(|| "Unknown".to_string());
+            return Ok((bundle_id, app_name, Some(pid)));
+        }
+        if let Some(name) = owner_name {
+            return Ok((None, name, Some(pid)));
+        }
+    }
 
     let ws_class = unsafe_objc_class(c"NSWorkspace")
         .ok_or_else(|| CollectorError::PlatformFailure("NSWorkspace class not found".into()))?;
@@ -386,4 +412,138 @@ fn unsafe_msg_send_cstr_0(receiver: ObjCId, sel: ObjCSel) -> *const c_char {
         unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
     // SAFETY: Caller ensures `receiver` is an `NSString` and `sel` is `UTF8String`.
     unsafe { func(receiver, sel) }
+}
+
+fn unsafe_msg_send_id_i32(receiver: ObjCId, sel: ObjCSel, arg: i32) -> ObjCId {
+    // SAFETY: `objc_msgSend` is transmuted to `(ObjCId, ObjCSel, i32) -> ObjCId` for `runningApplicationWithProcessIdentifier:`.
+    let func: unsafe extern "C" fn(ObjCId, ObjCSel, i32) -> ObjCId =
+        unsafe { std::mem::transmute(objc_msgSend as *const c_void) };
+    // SAFETY: Caller ensures `receiver` is `NSRunningApplication` class and `arg` is a valid `pid_t`.
+    unsafe { func(receiver, sel, arg) }
+}
+
+fn running_app_metadata(pid: i32) -> Option<(Option<String>, Option<String>)> {
+    let cls = unsafe_objc_class(c"NSRunningApplication")?;
+    let sel = unsafe_sel(c"runningApplicationWithProcessIdentifier:");
+    let app = unsafe_msg_send_id_i32(cls as ObjCId, sel, pid);
+    if app.is_null() {
+        return None;
+    }
+
+    let bundle_ns = unsafe_msg_send_id_0(app, unsafe_sel(c"bundleIdentifier"));
+    let bundle_id = nsstring_to_string(bundle_ns);
+
+    let name_ns = unsafe_msg_send_id_0(app, unsafe_sel(c"localizedName"));
+    let localized_name = nsstring_to_string(name_ns);
+
+    Some((bundle_id, localized_name))
+}
+
+fn query_topmost_window_owner() -> Option<(i32, Option<String>)> {
+    let opts = K_CG_WINDOW_LIST_OPTION_ON_SCREEN_ONLY | K_CG_WINDOW_LIST_EXCLUDE_DESKTOP_ELEMENTS;
+    // SAFETY: `CGWindowListCopyWindowInfo` returns an owned CFArrayRef (or null) wrapped in `OwnedCf`.
+    let list = unsafe { OwnedCf::new(CGWindowListCopyWindowInfo(opts, 0)) }?;
+
+    let layer_key = cf_string_from_str("kCGWindowLayer")?;
+    let pid_key = cf_string_from_str("kCGWindowOwnerPID")?;
+    let name_key = cf_string_from_str("kCGWindowOwnerName")?;
+
+    // SAFETY: `list` is a valid CFArrayRef.
+    let count = unsafe { CFArrayGetCount(list.as_ptr()) };
+    for idx in 0..count {
+        // SAFETY: `idx` is within `0..count` for `list`.
+        let entry = unsafe { CFArrayGetValueAtIndex(list.as_ptr(), idx) };
+        if entry.is_null() {
+            continue;
+        }
+        // SAFETY: Verify `entry` is a CFDictionaryRef before calling `CFDictionaryGetValue`.
+        let is_dict = unsafe { CFGetTypeID(entry) == CFDictionaryGetTypeID() };
+        if !is_dict {
+            continue;
+        }
+
+        let layer = dict_get_i64(entry, layer_key.as_ptr()).unwrap_or(-1);
+        if layer != 0 {
+            continue;
+        }
+
+        let Some(pid) = dict_get_i32(entry, pid_key.as_ptr()) else {
+            continue;
+        };
+        if pid <= 0 {
+            continue;
+        }
+
+        let owner_name = dict_get_string(entry, name_key.as_ptr());
+        if matches!(
+            owner_name.as_deref(),
+            Some("Window Server") | Some("Dock") | Some("Control Center")
+        ) {
+            continue;
+        }
+
+        return Some((pid, owner_name));
+    }
+
+    None
+}
+
+fn dict_get_i32(dict: CFDictionaryRef, key: CFTypeRef) -> Option<i32> {
+    // SAFETY: `dict` and `key` are valid non-null CF objects.
+    let val = unsafe { CFDictionaryGetValue(dict, key) };
+    if val.is_null() {
+        return None;
+    }
+    // SAFETY: Verify `val` is a CFNumber before calling `CFNumberGetValue`.
+    let is_num = unsafe { CFGetTypeID(val) == CFNumberGetTypeID() };
+    if !is_num {
+        return None;
+    }
+    let mut out: i32 = 0;
+    // SAFETY: `out` is a valid mutable `i32` pointer matching `K_CF_NUMBER_SINT32_TYPE`.
+    let ok = unsafe {
+        CFNumberGetValue(
+            val,
+            K_CF_NUMBER_SINT32_TYPE,
+            (&mut out as *mut i32).cast::<c_void>(),
+        )
+    };
+    ok.then_some(out)
+}
+
+fn dict_get_i64(dict: CFDictionaryRef, key: CFTypeRef) -> Option<i64> {
+    // SAFETY: `dict` and `key` are valid non-null CF objects.
+    let val = unsafe { CFDictionaryGetValue(dict, key) };
+    if val.is_null() {
+        return None;
+    }
+    // SAFETY: Verify `val` is a CFNumber before calling `CFNumberGetValue`.
+    let is_num = unsafe { CFGetTypeID(val) == CFNumberGetTypeID() };
+    if !is_num {
+        return None;
+    }
+    let mut out: i64 = 0;
+    // SAFETY: `out` is a valid mutable `i64` pointer matching `K_CF_NUMBER_SINT64_TYPE`.
+    let ok = unsafe {
+        CFNumberGetValue(
+            val,
+            K_CF_NUMBER_SINT64_TYPE,
+            (&mut out as *mut i64).cast::<c_void>(),
+        )
+    };
+    ok.then_some(out)
+}
+
+fn dict_get_string(dict: CFDictionaryRef, key: CFTypeRef) -> Option<String> {
+    // SAFETY: `dict` and `key` are valid non-null CF objects.
+    let val = unsafe { CFDictionaryGetValue(dict, key) };
+    if val.is_null() {
+        return None;
+    }
+    // SAFETY: Verify `val` is a CFString before calling `cf_string_to_string`.
+    let is_str = unsafe { CFGetTypeID(val) == CFStringGetTypeID() };
+    if !is_str {
+        return None;
+    }
+    cf_string_to_string(val).filter(|s| !s.is_empty())
 }
