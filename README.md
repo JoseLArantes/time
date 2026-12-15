@@ -1,8 +1,8 @@
 # Time
 
-[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
-[![Latest Release](https://img.shields.io/github/v/release/OWNER/REPO?style=flat-square&label=release&color=E8B86D)](https://github.com/OWNER/REPO/releases)
-[![Downloads](https://img.shields.io/github/downloads/OWNER/REPO/total?style=flat-square&label=downloads&color=34D399)](https://github.com/OWNER/REPO/releases)
+[![CI](https://github.com/JoseLArantes/time/actions/workflows/ci.yml/badge.svg)](https://github.com/JoseLArantes/time/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/JoseLArantes/time?style=flat-square&label=release&color=E8B86D)](https://github.com/JoseLArantes/time/releases)
+[![Downloads](https://img.shields.io/github/downloads/JoseLArantes/time/total?style=flat-square&label=downloads&color=34D399)](https://github.com/JoseLArantes/time/releases)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Linux%20%26%20Windows%20soon-blue?style=flat-square)
 ![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI-0F172A?style=flat-square)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20Local%20%C2%B7%20SQLite-10B981?style=flat-square)

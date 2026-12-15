@@ -21,9 +21,9 @@
 
   --pulse-color: #34d399;
 
-  --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-body: "Manrope", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Familjen Grotesk", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "Onest", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Azeret Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-panel: 14px;
   --radius-card: 12px;
@@ -138,6 +138,12 @@ body {
   color: var(--text-primary);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -207,9 +213,9 @@ h3 {
 }
 
 .hero-copy h1 {
-  font-size: clamp(2.25rem, 3.8vw, 3.35rem);
-  line-height: 1.08;
-  letter-spacing: -0.025em;
+  font-size: clamp(2.3rem, 3.9vw, 3.4rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
   font-weight: 700;
   text-wrap: balance;
 }
@@ -470,8 +476,8 @@ h3 {
 .editorial-copy h2,
 .section-intro h2 {
   font-size: clamp(1.75rem, 2.8vw, 2.35rem);
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  line-height: 1.14;
+  letter-spacing: -0.025em;
   font-weight: 700;
   text-wrap: balance;
 }
@@ -930,6 +936,16 @@ h3 {
   margin: 0;
   font-size: 14px;
   color: var(--text-secondary);
+}
+
+.inline-link {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.inline-link:hover {
+  color: #f1c784;
 }
 
 .source-box {
