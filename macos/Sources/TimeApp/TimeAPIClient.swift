@@ -124,8 +124,11 @@ final class TimeAPIClient {
         let _: EmptyResponse = try await request("/api/v1/rules/\(id)?kind=privacy", method: "DELETE")
     }
 
-    func getTimer(limit: Int = 100) async throws -> TimerListResponse {
-        try await request("/api/v1/timer?limit=\(limit)")
+    func getTimer(from: Int64? = nil, to: Int64? = nil, limit: Int = 100) async throws -> TimerListResponse {
+        var qs = ["limit=\(limit)"]
+        if let from { qs.append("from=\(from)") }
+        if let to { qs.append("to=\(to)") }
+        return try await request("/api/v1/timer?\(qs.joined(separator: "&"))")
     }
 
     func startTimer(description: String, categoryId: Int64?) async throws -> ManualEntry {

@@ -77,55 +77,78 @@ struct OverviewView: View {
                 ? Int((Double(productiveSecs) / Double(store.summary.totalActiveSecs) * 100.0).rounded())
                 : 0
 
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 195), spacing: 12)], spacing: 12) {
-                KpiCard(
-                    title: "Active Time",
-                    value: Formatters.duration(store.summary.totalActiveSecs),
-                    delta: "\(store.summary.byApp.count) apps",
-                    tone: TimeTheme.gold,
-                    seed: 0
-                )
-                KpiCard(
-                    title: "Productivity Pulse",
-                    value: String(format: "%.1f", store.summary.productivityPulse),
-                    delta: store.summary.productivityPulse >= 65 ? "High focus" : "Balanced",
-                    tone: TimeTheme.emerald,
-                    seed: 1
-                )
-                KpiCard(
-                    title: "Focus Ratio",
-                    value: "\(focusRatio)%",
-                    delta: Formatters.duration(productiveSecs),
-                    tone: TimeTheme.emerald,
-                    seed: 2
-                )
-                KpiCard(
-                    title: "Idle & AFK",
-                    value: Formatters.duration(store.summary.totalAfkSecs),
-                    delta: "Filtered out",
-                    tone: TimeTheme.coral,
-                    seed: 3
-                )
+            ViewThatFits(in: .horizontal) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                    kpiCards(productiveSecs: productiveSecs, focusRatio: focusRatio)
+                }
+                .frame(minWidth: 780)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                    kpiCards(productiveSecs: productiveSecs, focusRatio: focusRatio)
+                }
             }
 
-            // Bottom Adaptive Telemetry Row
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 12)], alignment: .leading, spacing: 12) {
-                ActivityFlowChartPanel(timeline: store.timeline)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            // Bottom Telemetry Row (3 equal columns on wide screens, stacked on narrow)
+            ViewThatFits(in: .horizontal) {
+                Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+                    GridRow {
+                        bottomTelemetryPanels
+                    }
+                }
+                .frame(minWidth: 920)
 
-                CategorySharePanel(
-                    categories: store.summary.byCategory,
-                    totalActiveSecs: store.summary.totalActiveSecs
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                RecentSpansPanel(
-                    spans: recentSpans,
-                    onViewAll: { store.selectedSection = .timeline }
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                VStack(spacing: 12) {
+                    bottomTelemetryPanels
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func kpiCards(productiveSecs: Int64, focusRatio: Int) -> some View {
+        KpiCard(
+            title: "Active Time",
+            value: Formatters.duration(store.summary.totalActiveSecs),
+            delta: "\(store.summary.byApp.count) apps",
+            tone: TimeTheme.gold,
+            seed: 0
+        )
+        KpiCard(
+            title: "Productivity Pulse",
+            value: String(format: "%.1f", store.summary.productivityPulse),
+            delta: store.summary.productivityPulse >= 65 ? "High focus" : "Balanced",
+            tone: TimeTheme.emerald,
+            seed: 1
+        )
+        KpiCard(
+            title: "Focus Ratio",
+            value: "\(focusRatio)%",
+            delta: Formatters.duration(productiveSecs),
+            tone: TimeTheme.emerald,
+            seed: 2
+        )
+        KpiCard(
+            title: "Idle & AFK",
+            value: Formatters.duration(store.summary.totalAfkSecs),
+            delta: "Filtered out",
+            tone: TimeTheme.coral,
+            seed: 3
+        )
+    }
+
+    @ViewBuilder
+    private var bottomTelemetryPanels: some View {
+        ActivityFlowChartPanel(timeline: store.timeline)
+
+        CategorySharePanel(
+            categories: store.summary.byCategory,
+            totalActiveSecs: store.summary.totalActiveSecs
+        )
+
+        RecentSpansPanel(
+            spans: recentSpans,
+            onViewAll: { store.selectedSection = .timeline }
+        )
     }
 }
 
@@ -165,73 +188,178 @@ private struct KpiCard: View {
 
 private struct ActivityFlowChartPanel: View {
     let timeline: [TimelineEntry]
+    @State private var hoverIdx: Int?
+
+    private static func buildPath(points: [CGPoint], height: CGFloat, padY: CGFloat) -> (line: Path, area: Path) {
+        var line = Path()
+        var area = Path()
+        for (i, p) in points.enumerated() {
+            if i == 0 {
+                line.move(to: p)
+                area.move(to: CGPoint(x: p.x, y: height - padY))
+                area.addLine(to: p)
+            } else {
+                line.addLine(to: p)
+                area.addLine(to: p)
+            }
+        }
+        if let last = points.last {
+            area.addLine(to: CGPoint(x: last.x, y: height - padY))
+            area.closeSubpath()
+        }
+        return (line, area)
+    }
 
     var body: some View {
         let active = timeline.filter { !$0.isAfk }
         let totalSecs = active.reduce(Int64(0)) { $0 + $1.durationSecs }
         let minTs = active.map(\.startTs).min() ?? 0
         let maxTs = active.map(\.endTs).max() ?? 1
+        let bucketCount = 12
+        let span = max(Int64(60), maxTs - minTs)
 
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
+        var activeBuckets = Array(repeating: 0.0, count: bucketCount)
+        var productiveBuckets = Array(repeating: 0.0, count: bucketCount)
+        for item in active {
+            let mid = (item.startTs + item.endTs) / 2
+            let idx = min(bucketCount - 1, max(0, Int((Double(mid - minTs) / Double(span)) * Double(bucketCount))))
+            let mins = Double(item.durationSecs) / 60.0
+            activeBuckets[idx] += mins
+            if item.productivityScore > 0 {
+                productiveBuckets[idx] += mins
+            }
+        }
+
+        let maxVal = max(10.0, activeBuckets.max() ?? 10.0)
+        let midVal = maxVal / 2.0
+        let midTs = minTs > 0 ? (minTs + maxTs) / 2 : 0
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
                 Text("Activity Flow")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(TimeTheme.textPrimary)
+
                 Spacer()
-                Text("\(Formatters.duration(totalSecs)) active")
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(TimeTheme.textMuted)
+
+                if let hIdx = hoverIdx, hIdx >= 0, hIdx < bucketCount, minTs > 0 {
+                    let bucketTs = minTs + Int64((Double(hIdx) / Double(bucketCount)) * Double(span))
+                    Text("\(Formatters.timeOfDay(bucketTs)) · \(Int(activeBuckets[hIdx].rounded()))m active · \(Int(productiveBuckets[hIdx].rounded()))m focused")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(TimeTheme.gold)
+                        .lineLimit(1)
+                } else {
+                    Text("\(Formatters.duration(totalSecs)) active")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(TimeTheme.textMuted)
+                        .lineLimit(1)
+                }
             }
 
-            Canvas { context, size in
-                let bucketCount = 12
-                let span = max(Int64(60), maxTs - minTs)
-                var buckets = Array(repeating: 0.0, count: bucketCount)
-                for item in active {
-                    let mid = (item.startTs + item.endTs) / 2
-                    let idx = min(bucketCount - 1, max(0, Int((Double(mid - minTs) / Double(span)) * Double(bucketCount))))
-                    buckets[idx] += Double(item.durationSecs) / 60.0
+            HStack(spacing: 6) {
+                // Y-axis units
+                VStack(alignment: .trailing) {
+                    Text("\(Int(maxVal.rounded()))m")
+                    Spacer()
+                    Text("\(Int(midVal.rounded()))m")
+                    Spacer()
+                    Text("0m")
                 }
+                .font(.system(size: 9, design: .monospaced))
+                .foregroundColor(TimeTheme.textMuted)
+                .frame(width: 28, height: 120, alignment: .trailing)
 
-                let maxVal = max(10.0, buckets.max() ?? 10.0)
-                let padY: CGFloat = 10
-                let pts: [CGPoint] = buckets.enumerated().map { idx, val in
-                    let x = (CGFloat(idx) / CGFloat(bucketCount - 1)) * size.width
-                    let y = size.height - padY - CGFloat(val / maxVal) * (size.height - padY * 2)
-                    return CGPoint(x: x, y: y)
-                }
+                GeometryReader { geo in
+                    Canvas { context, size in
+                        let padY: CGFloat = 8
 
-                var line = Path()
-                var area = Path()
-                for (i, p) in pts.enumerated() {
-                    if i == 0 {
-                        line.move(to: p)
-                        area.move(to: CGPoint(x: p.x, y: size.height - padY))
-                        area.addLine(to: p)
-                    } else {
-                        line.addLine(to: p)
-                        area.addLine(to: p)
+                        // Dashed horizontal reference lines (top, mid, baseline)
+                        for ratio in [0.0, 0.5, 1.0] {
+                            let y = padY + CGFloat(ratio) * (size.height - padY * 2)
+                            var grid = Path()
+                            grid.move(to: CGPoint(x: 0, y: y))
+                            grid.addLine(to: CGPoint(x: size.width, y: y))
+                            context.stroke(
+                                grid,
+                                with: .color(Color.white.opacity(ratio == 1.0 ? 0.09 : 0.05)),
+                                style: StrokeStyle(lineWidth: 1, dash: ratio == 1.0 ? [] : [3, 4])
+                            )
+                        }
+
+                        let activePts: [CGPoint] = activeBuckets.enumerated().map { idx, val in
+                            let x = (CGFloat(idx) / CGFloat(bucketCount - 1)) * size.width
+                            let y = size.height - padY - CGFloat(val / maxVal) * (size.height - padY * 2)
+                            return CGPoint(x: x, y: y)
+                        }
+                        let prodPts: [CGPoint] = productiveBuckets.enumerated().map { idx, val in
+                            let x = (CGFloat(idx) / CGFloat(bucketCount - 1)) * size.width
+                            let y = size.height - padY - CGFloat(val / maxVal) * (size.height - padY * 2)
+                            return CGPoint(x: x, y: y)
+                        }
+
+                        let activePaths = Self.buildPath(points: activePts, height: size.height, padY: padY)
+                        context.fill(
+                            activePaths.area,
+                            with: .linearGradient(
+                                Gradient(colors: [TimeTheme.gold.opacity(0.24), Color.clear]),
+                                startPoint: .zero,
+                                endPoint: CGPoint(x: 0, y: size.height)
+                            )
+                        )
+                        context.stroke(activePaths.line, with: .color(TimeTheme.gold), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+                        let prodPaths = Self.buildPath(points: prodPts, height: size.height, padY: padY)
+                        context.fill(
+                            prodPaths.area,
+                            with: .linearGradient(
+                                Gradient(colors: [TimeTheme.emerald.opacity(0.18), Color.clear]),
+                                startPoint: .zero,
+                                endPoint: CGPoint(x: 0, y: size.height)
+                            )
+                        )
+                        context.stroke(prodPaths.line, with: .color(TimeTheme.emerald), style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+
+                        if let hIdx = hoverIdx, hIdx >= 0, hIdx < activePts.count {
+                            let ap = activePts[hIdx]
+                            let pp = prodPts[hIdx]
+                            var vline = Path()
+                            vline.move(to: CGPoint(x: ap.x, y: padY))
+                            vline.addLine(to: CGPoint(x: ap.x, y: size.height - padY))
+                            context.stroke(vline, with: .color(Color.white.opacity(0.22)), lineWidth: 1)
+                            context.fill(Path(ellipseIn: CGRect(x: ap.x - 3.5, y: ap.y - 3.5, width: 7, height: 7)), with: .color(TimeTheme.gold))
+                            context.fill(Path(ellipseIn: CGRect(x: pp.x - 3, y: pp.y - 3, width: 6, height: 6)), with: .color(TimeTheme.emerald))
+                        }
+                    }
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let loc):
+                            let ratio = max(0, min(1, loc.x / max(1, geo.size.width)))
+                            hoverIdx = Int((ratio * CGFloat(bucketCount - 1)).rounded())
+                        case .ended:
+                            hoverIdx = nil
+                        }
                     }
                 }
-                if let last = pts.last {
-                    area.addLine(to: CGPoint(x: last.x, y: size.height - padY))
-                    area.closeSubpath()
-                }
-
-                context.fill(
-                    area,
-                    with: .linearGradient(
-                        Gradient(colors: [TimeTheme.gold.opacity(0.28), Color.clear]),
-                        startPoint: .zero,
-                        endPoint: CGPoint(x: 0, y: size.height)
-                    )
-                )
-                context.stroke(line, with: .color(TimeTheme.gold), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                .frame(height: 120)
             }
-            .frame(height: 120)
+
+            Spacer(minLength: 0)
 
             HStack {
+                HStack(spacing: 10) {
+                    HStack(spacing: 4) {
+                        Circle().fill(TimeTheme.gold).frame(width: 6, height: 6)
+                        Text("Active")
+                    }
+                    HStack(spacing: 4) {
+                        Circle().fill(TimeTheme.emerald).frame(width: 6, height: 6)
+                        Text("Productive")
+                    }
+                }
+                Spacer()
                 Text(minTs > 0 ? Formatters.timeOfDay(minTs) : "—")
+                Spacer()
+                Text(midTs > 0 ? Formatters.timeOfDay(midTs) : "")
                 Spacer()
                 Text(maxTs > 1 ? Formatters.timeOfDay(maxTs) : "now")
             }
@@ -239,6 +367,7 @@ private struct ActivityFlowChartPanel: View {
             .foregroundColor(TimeTheme.textMuted)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
     }
 }
@@ -275,7 +404,7 @@ private struct CategorySharePanel: View {
                     Text(cat.categoryName)
                         .font(.system(size: 12))
                         .foregroundColor(TimeTheme.textSecondary)
-                        .frame(width: 88, alignment: .leading)
+                        .frame(width: 155, alignment: .leading)
                         .lineLimit(1)
 
                     HStack(spacing: 2) {
@@ -289,12 +418,16 @@ private struct CategorySharePanel: View {
                     Text("\(pct)% · \(Formatters.duration(cat.durationSecs))")
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(TimeTheme.textSecondary)
-                        .frame(width: 84, alignment: .trailing)
+                        .lineLimit(1)
+                        .frame(width: 92, alignment: .trailing)
                 }
             }
             }
+
+            Spacer(minLength: 0)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
     }
 }
@@ -350,8 +483,11 @@ private struct RecentSpansPanel: View {
                 .padding(.vertical, 2)
             }
             }
+
+            Spacer(minLength: 0)
         }
         .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .obsidianPanel(cornerRadius: 14, background: TimeTheme.panel)
     }
 }

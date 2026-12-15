@@ -12,7 +12,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "TimeApp",
-            path: "Sources/TimeApp"
+            path: "Sources/TimeApp",
+            linkerSettings: [
+                .linkedFramework("WebKit")
+            ]
         )
     ]
 )

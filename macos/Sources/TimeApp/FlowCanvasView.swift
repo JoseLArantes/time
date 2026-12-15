@@ -16,14 +16,14 @@ struct FlowCanvasView: View {
             // Wide 3-column layout
             HStack(spacing: 14) {
                 inputsColumn
-                    .frame(width: 240)
+                    .frame(minWidth: 240, maxWidth: 310)
 
                 orbitalCenter
                     .frame(minWidth: 230, maxWidth: .infinity)
                     .frame(height: 260)
 
                 outcomesColumn
-                    .frame(width: 250)
+                    .frame(minWidth: 250, maxWidth: 310)
             }
 
             // Compact layout for narrower windows

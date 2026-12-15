@@ -377,6 +377,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case timer = "Timer"
     case timeline = "Timeline"
+    case reports = "Reports"
     case categories = "Categories"
     case rules = "Rules & Privacy"
     case settings = "Settings"
@@ -388,6 +389,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .overview: return "waveform.path.ecg"
         case .timer: return "play.circle"
         case .timeline: return "clock"
+        case .reports: return "doc.text.magnifyingglass"
         case .categories: return "square.grid.2x2"
         case .rules: return "lock.shield"
         case .settings: return "gearshape"
@@ -399,6 +401,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .overview: return "TELEMETRY"
         case .timer: return "MANUAL TRACKING"
         case .timeline: return "SPANS"
+        case .reports: return "ANALYTICS & BILLING"
         case .categories: return "TAXONOMY"
         case .rules: return "ENGINE"
         case .settings: return "CONNECTION"
@@ -410,6 +413,7 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .overview: return "Activity Control Plane"
         case .timer: return "Time Tracker"
         case .timeline: return "Activity Timeline"
+        case .reports: return "Reports & Invoices"
         case .categories: return "Categories & Scoring"
         case .rules: return "Rules & Privacy"
         case .settings: return "Daemon & Security"
@@ -418,9 +422,10 @@ enum NavSection: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .overview: return "Local-first macOS focus, application flow, and productivity pulse."
+        case .overview: return "Focus, application flow, and productivity pulse."
         case .timer: return "Start, stop, and organize manual work sessions in one open view."
         case .timeline: return "Merged application & window spans with pre-persistence privacy rules."
+        case .reports: return "Filterable activity & billing reports with HTML/PDF export and invoicing."
         case .categories: return "Retroactive productivity weights (-2 to +2) applied across all history."
         case .rules: return "Priority-ordered categorization rules and pre-persistence redaction."
         case .settings: return "Manage bundled daemon lifecycle, localhost REST API token, and exports."
@@ -480,4 +485,137 @@ enum Formatters {
         fmt.dateFormat = "EEE, MMM d"
         return fmt.string(from: date)
     }
+
+    static func shortDate(_ epochSecs: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(epochSecs))
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        return fmt.string(from: date)
+    }
+
+    static func currency(_ amount: Double, symbol: String) -> String {
+        String(format: "%@%.2f", symbol, amount)
+    }
+}
+
+enum ReportSource: String, CaseIterable, Identifiable {
+    case manual = "Manual Entries"
+    case automatic = "Automatic Activity"
+    case combined = "Combined"
+    var id: String { rawValue }
+}
+
+enum ReportGrouping: String, CaseIterable, Identifiable {
+    case category = "Category"
+    case day = "Day"
+    case appOrTask = "App / Task"
+    var id: String { rawValue }
+}
+
+enum ReportDatePreset: String, CaseIterable, Identifiable {
+    case today = "Today"
+    case yesterday = "Yesterday"
+    case thisWeek = "This Week"
+    case last7Days = "Last 7D"
+    case thisMonth = "This Month"
+    case last30Days = "Last 30D"
+    case custom = "Custom"
+    var id: String { rawValue }
+
+    func dateRange(now: Date = Date()) -> (start: Date, end: Date) {
+        let cal = Calendar.current
+        let startOfToday = cal.startOfDay(for: now)
+        switch self {
+        case .today:
+            return (startOfToday, now)
+        case .yesterday:
+            let yStart = cal.date(byAdding: .day, value: -1, to: startOfToday) ?? startOfToday
+            let yEnd = startOfToday.addingTimeInterval(-1)
+            return (yStart, yEnd)
+        case .thisWeek:
+            let comps = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)
+            let wStart = cal.date(from: comps) ?? startOfToday
+            return (wStart, now)
+        case .last7Days:
+            let start = cal.date(byAdding: .day, value: -6, to: startOfToday) ?? startOfToday
+            return (start, now)
+        case .thisMonth:
+            let comps = cal.dateComponents([.year, .month], from: now)
+            let mStart = cal.date(from: comps) ?? startOfToday
+            return (mStart, now)
+        case .last30Days:
+            let start = cal.date(byAdding: .day, value: -29, to: startOfToday) ?? startOfToday
+            return (start, now)
+        case .custom:
+            let start = cal.date(byAdding: .day, value: -6, to: startOfToday) ?? startOfToday
+            return (start, now)
+        }
+    }
+}
+
+enum ProductivityFilter: String, CaseIterable, Identifiable {
+    case all = "All"
+    case productive = "Productive (+1/+2)"
+    case neutral = "Neutral (0)"
+    case distracting = "Distracting (-1/-2)"
+    var id: String { rawValue }
+
+    func matches(score: Int) -> Bool {
+        switch self {
+        case .all: return true
+        case .productive: return score > 0
+        case .neutral: return score == 0
+        case .distracting: return score < 0
+        }
+    }
+}
+
+enum RoundingPolicy: String, CaseIterable, Identifiable {
+    case none = "Exact"
+    case up5m = "Round up 5m"
+    case up6m = "Round up 6m (0.1h)"
+    case up15m = "Round up 15m"
+    case nearest15m = "Nearest 15m"
+    var id: String { rawValue }
+
+    func apply(seconds: Int64) -> Int64 {
+        let s = max(0, seconds)
+        if s == 0 { return 0 }
+        switch self {
+        case .none:
+            return s
+        case .up5m:
+            return ((s + 299) / 300) * 300
+        case .up6m:
+            return ((s + 359) / 360) * 360
+        case .up15m:
+            return ((s + 899) / 900) * 900
+        case .nearest15m:
+            return ((s + 450) / 900) * 900
+        }
+    }
+}
+
+struct InvoiceConfig {
+    var enabled: Bool = false
+    var issuerName: String = ""
+    var clientName: String = ""
+    var invoiceNumber: String = "INV-001"
+    var hourlyRate: Double = 100.0
+    var currencySymbol: String = "$"
+    var notes: String = "Thank you for your business."
+}
+
+struct ReportLineItem: Identifiable {
+    let id: String
+    let sourceLabel: String
+    let startTs: Int64
+    let endTs: Int64
+    let title: String
+    let detail: String
+    let categoryName: String
+    let productivityScore: Int
+    let exactSecs: Int64
+    let roundedSecs: Int64
+    let isAfk: Bool
 }

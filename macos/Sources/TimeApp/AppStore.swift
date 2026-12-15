@@ -427,4 +427,24 @@ final class AppStore: ObservableObject {
             daemonProcess = nil
         }
     }
+
+    func fetchReportData(from: Int64, to: Int64) async -> (
+        summary: SummaryResponse,
+        timeline: [TimelineEntry],
+        manualEntries: [ManualEntry]
+    ) {
+        guard isLive else {
+            return (.empty, [], [])
+        }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        do {
+            async let sum = client.summary(from: from, to: to)
+            async let tl = client.timeline(from: from, to: to, limit: 2000)
+            async let tm = client.getTimer(from: from, to: to, limit: 500)
+            let (s, t, m) = try await (sum, tl, tm)
+            return (s, t, m.entries)
+        } catch {
+            return (.empty, [], [])
+        }
+    }
 }

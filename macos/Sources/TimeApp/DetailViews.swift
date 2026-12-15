@@ -537,11 +537,21 @@ struct SettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(TimeTheme.textPrimary)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
-                    DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Offline")
-                    DiagCard(label: "Accessibility", value: store.hasEffectiveAccessibility ? "Granted" : "App-only fallback")
-                    DiagCard(label: "Last Sample", value: Formatters.relativeAge(store.status.lastSampleTs))
-                    DiagCard(label: "Uptime", value: Formatters.duration(store.status.uptimeSecs))
+                ViewThatFits(in: .horizontal) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+                        DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Offline")
+                        DiagCard(label: "Accessibility", value: store.hasEffectiveAccessibility ? "Granted" : "App-only fallback")
+                        DiagCard(label: "Last Sample", value: Formatters.relativeAge(store.status.lastSampleTs))
+                        DiagCard(label: "Uptime", value: Formatters.duration(store.status.uptimeSecs))
+                    }
+                    .frame(minWidth: 720)
+
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 2), spacing: 12) {
+                        DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Offline")
+                        DiagCard(label: "Accessibility", value: store.hasEffectiveAccessibility ? "Granted" : "App-only fallback")
+                        DiagCard(label: "Last Sample", value: Formatters.relativeAge(store.status.lastSampleTs))
+                        DiagCard(label: "Uptime", value: Formatters.duration(store.status.uptimeSecs))
+                    }
                 }
 
                 HStack(spacing: 10) {

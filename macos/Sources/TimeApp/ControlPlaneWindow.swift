@@ -157,6 +157,8 @@ struct ControlPlaneWindow: View {
                         TimerView(store: store)
                     case .timeline:
                         TimelineView(store: store)
+                    case .reports:
+                        ReportsView(store: store)
                     case .categories:
                         CategoriesView(store: store)
                     case .rules:
