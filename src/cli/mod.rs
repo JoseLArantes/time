@@ -414,6 +414,7 @@ fn cmd_export(
         include_afk,
         limit: None,
         offset: None,
+        descending: false,
     })?;
 
     let rendered = match format {

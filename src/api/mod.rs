@@ -5,7 +5,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::{AllowOrigin, CorsLayer};
@@ -17,7 +17,7 @@ use crate::rules::{
     categorize_span, CategorizationRule, Category, MatchField, MatchType, NewCategorizationRule,
     NewCategory, NewPrivacyRule, PrivacyAction, PrivacyRule,
 };
-use crate::storage::{ActivitySpan, SpanQuery, Storage};
+use crate::storage::{ActivitySpan, ManualEntry, SpanQuery, Storage};
 
 /// Shared application state for Axum handlers.
 #[derive(Clone)]
@@ -47,6 +47,14 @@ pub fn build_router(state: AppState, allowed_origins: &[String]) -> Router {
         )
         .route("/api/v1/rules", get(list_rules).post(create_rule))
         .route("/api/v1/rules/{id}", put(update_rule).delete(delete_rule))
+        .route("/api/v1/timer", get(get_timer))
+        .route("/api/v1/timer/start", post(start_timer))
+        .route("/api/v1/timer/stop", post(stop_timer))
+        .route("/api/v1/timer/entries", post(create_manual_entry))
+        .route(
+            "/api/v1/timer/entries/{id}",
+            put(update_manual_entry).delete(delete_manual_entry),
+        )
         .route("/api/v1/export", get(export_data))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -208,6 +216,7 @@ async fn get_summary(
         include_afk: true,
         limit: None,
         offset: None,
+        descending: false,
     })?;
     let categories = state.storage.list_categories()?;
     let rules = state.storage.list_categorization_rules()?;
@@ -324,6 +333,7 @@ async fn get_timeline(
         include_afk: q.include_afk,
         limit: q.limit.or(Some(500)),
         offset: q.offset,
+        descending: true,
     })?;
     let categories = state.storage.list_categories()?;
     let rules = state.storage.list_categorization_rules()?;
@@ -370,6 +380,7 @@ async fn get_events(
         include_afk: q.include_afk,
         limit: q.limit.or(Some(1000)),
         offset: q.offset,
+        descending: false,
     })?;
     Ok(Json(spans))
 }
@@ -491,6 +502,118 @@ async fn delete_rule(
 }
 
 #[derive(Deserialize)]
+struct TimerQuery {
+    from: Option<i64>,
+    to: Option<i64>,
+    limit: Option<usize>,
+}
+
+#[derive(Serialize)]
+struct TimerListResponse {
+    active: Option<ManualEntry>,
+    entries: Vec<ManualEntry>,
+}
+
+#[derive(Deserialize)]
+struct StartTimerPayload {
+    #[serde(default)]
+    description: String,
+    category_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct StopTimerResponse {
+    stopped: Option<ManualEntry>,
+}
+
+#[derive(Deserialize)]
+struct CreateManualEntryPayload {
+    #[serde(default)]
+    description: String,
+    category_id: Option<i64>,
+    start_ts: i64,
+    end_ts: i64,
+}
+
+#[derive(Deserialize)]
+struct UpdateManualEntryPayload {
+    #[serde(default)]
+    description: String,
+    category_id: Option<i64>,
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
+}
+
+async fn get_timer(
+    State(state): State<AppState>,
+    Query(q): Query<TimerQuery>,
+) -> Result<Json<TimerListResponse>, ApiError> {
+    let now = chrono::Utc::now().timestamp();
+    let active = state.storage.get_active_manual_entry(now)?;
+    let entries = state
+        .storage
+        .list_manual_entries(q.from, q.to, q.limit.or(Some(100)), now)?;
+    Ok(Json(TimerListResponse { active, entries }))
+}
+
+async fn start_timer(
+    State(state): State<AppState>,
+    Json(payload): Json<StartTimerPayload>,
+) -> Result<(StatusCode, Json<ManualEntry>), ApiError> {
+    let now = chrono::Utc::now().timestamp();
+    let entry = state
+        .storage
+        .start_manual_timer(&payload.description, payload.category_id, now)?;
+    Ok((StatusCode::CREATED, Json(entry)))
+}
+
+async fn stop_timer(State(state): State<AppState>) -> Result<Json<StopTimerResponse>, ApiError> {
+    let now = chrono::Utc::now().timestamp();
+    let stopped = state.storage.stop_manual_timer(now)?;
+    Ok(Json(StopTimerResponse { stopped }))
+}
+
+async fn create_manual_entry(
+    State(state): State<AppState>,
+    Json(payload): Json<CreateManualEntryPayload>,
+) -> Result<(StatusCode, Json<ManualEntry>), ApiError> {
+    let now = chrono::Utc::now().timestamp();
+    let entry = state.storage.create_manual_entry(
+        &payload.description,
+        payload.category_id,
+        payload.start_ts,
+        payload.end_ts,
+        now,
+    )?;
+    Ok((StatusCode::CREATED, Json(entry)))
+}
+
+async fn update_manual_entry(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Json(payload): Json<UpdateManualEntryPayload>,
+) -> Result<Json<ManualEntry>, ApiError> {
+    let now = chrono::Utc::now().timestamp();
+    let entry = state.storage.update_manual_entry(
+        id,
+        &payload.description,
+        payload.category_id,
+        payload.start_ts,
+        payload.end_ts,
+        now,
+    )?;
+    Ok(Json(entry))
+}
+
+async fn delete_manual_entry(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    state.storage.delete_manual_entry(id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
 struct ExportQuery {
     #[serde(default = "default_export_format")]
     format: String,
@@ -514,6 +637,7 @@ async fn export_data(
         include_afk: q.include_afk,
         limit: None,
         offset: None,
+        descending: false,
     })?;
 
     match q.format.to_lowercase().as_str() {

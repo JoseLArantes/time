@@ -263,3 +263,119 @@ async fn categories_rules_crud_and_retroactive_summary_work() {
     assert!(csv_str.contains("CustomNotes"));
     assert!(csv_str.contains("600"));
 }
+
+#[tokio::test]
+async fn manual_timer_lifecycle_works() {
+    let (app, _storage, token) = test_app();
+
+    // Start a timer
+    let start_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/timer/start")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "description": "Deep focus sprint" }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(start_resp.status(), StatusCode::CREATED);
+    let started = body_json(start_resp).await;
+    assert_eq!(started["description"], "Deep focus sprint");
+    assert!(started["end_ts"].is_null());
+
+    // Fetch timer list -> active should be present
+    let list_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/timer")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_resp.status(), StatusCode::OK);
+    let list_json = body_json(list_resp).await;
+    assert_eq!(list_json["active"]["description"], "Deep focus sprint");
+
+    // Stop active timer
+    let stop_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/timer/stop")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(stop_resp.status(), StatusCode::OK);
+    let stop_json = body_json(stop_resp).await;
+    assert!(stop_json["stopped"]["end_ts"].is_number());
+
+    // Create manual entry, update, and delete
+    let create_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/timer/entries")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "description": "Design review",
+                        "start_ts": 1000,
+                        "end_ts": 1900
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(create_resp.status(), StatusCode::CREATED);
+    let created = body_json(create_resp).await;
+    let entry_id = created["id"].as_i64().unwrap();
+
+    let update_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::PUT)
+                .uri(format!("/api/v1/timer/entries/{entry_id}"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "description": "Design review (updated)" }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(update_resp.status(), StatusCode::OK);
+    let updated = body_json(update_resp).await;
+    assert_eq!(updated["description"], "Design review (updated)");
+
+    let del_resp = app
+        .oneshot(
+            Request::builder()
+                .method(Method::DELETE)
+                .uri(format!("/api/v1/timer/entries/{entry_id}"))
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(del_resp.status(), StatusCode::NO_CONTENT);
+}
