@@ -7,7 +7,7 @@ struct TimelineView: View {
 
     private var filtered: [TimelineEntry] {
         let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return store.timeline.filter { item in
+        let matched = store.timeline.filter { item in
             if !showAfk && item.isAfk { return false }
             if selectedCategory != "all" && item.categoryName != selectedCategory { return false }
             if !q.isEmpty {
@@ -18,6 +18,7 @@ struct TimelineView: View {
             }
             return true
         }
+        return TimelineEntry.mergeSequential(matched)
     }
 
     var body: some View {
@@ -113,14 +114,8 @@ struct TimelineView: View {
                                 Text("—")
                                     .foregroundColor(TimeTheme.textMuted)
                             } else {
-                                Label(
-                                    store.hasEffectiveAccessibility
-                                        ? "Redacted by privacy rule"
-                                        : "App-only (grant Accessibility)",
-                                    systemImage: store.hasEffectiveAccessibility ? "lock.fill" : "exclamationmark.shield"
-                                )
-                                .font(.system(size: 11))
-                                .foregroundColor(TimeTheme.textMuted)
+                                Text("—")
+                                    .foregroundColor(TimeTheme.textMuted)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -542,7 +537,7 @@ struct SettingsView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(TimeTheme.textPrimary)
 
-                HStack(spacing: 12) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 12)], spacing: 12) {
                     DiagCard(label: "Daemon", value: store.isLive ? "Live (127.0.0.1)" : "Offline")
                     DiagCard(label: "Accessibility", value: store.hasEffectiveAccessibility ? "Granted" : "App-only fallback")
                     DiagCard(label: "Last Sample", value: Formatters.relativeAge(store.status.lastSampleTs))

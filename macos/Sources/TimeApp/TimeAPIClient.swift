@@ -124,6 +124,33 @@ final class TimeAPIClient {
         let _: EmptyResponse = try await request("/api/v1/rules/\(id)?kind=privacy", method: "DELETE")
     }
 
+    func getTimer(limit: Int = 100) async throws -> TimerListResponse {
+        try await request("/api/v1/timer?limit=\(limit)")
+    }
+
+    func startTimer(description: String, categoryId: Int64?) async throws -> ManualEntry {
+        let data = try JSONEncoder().encode(StartTimerPayload(description: description, categoryId: categoryId))
+        return try await request("/api/v1/timer/start", method: "POST", body: data)
+    }
+
+    func stopTimer() async throws -> StopTimerResponse {
+        try await request("/api/v1/timer/stop", method: "POST")
+    }
+
+    func createManualEntry(_ payload: CreateManualEntryPayload) async throws -> ManualEntry {
+        let data = try JSONEncoder().encode(payload)
+        return try await request("/api/v1/timer/entries", method: "POST", body: data)
+    }
+
+    func updateManualEntry(id: Int64, payload: UpdateManualEntryPayload) async throws -> ManualEntry {
+        let data = try JSONEncoder().encode(payload)
+        return try await request("/api/v1/timer/entries/\(id)", method: "PUT", body: data)
+    }
+
+    func deleteManualEntry(id: Int64) async throws {
+        let _: EmptyResponse = try await request("/api/v1/timer/entries/\(id)", method: "DELETE")
+    }
+
     func exportData(format: String, from: Int64, to: Int64) async throws -> String {
         guard let url = URL(string: "\(baseURL)/api/v1/export?format=\(format)&from=\(from)&to=\(to)&include_afk=true") else {
             throw APIError.invalidURL

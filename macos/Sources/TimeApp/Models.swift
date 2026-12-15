@@ -126,6 +126,36 @@ struct TimelineEntry: Codable, Identifiable {
         case categoryName = "category_name"
         case productivityScore = "productivity_score"
     }
+
+    static func mergeSequential(_ entries: [TimelineEntry]) -> [TimelineEntry] {
+        var result: [TimelineEntry] = []
+        for entry in entries {
+            if let last = result.last,
+               last.appName == entry.appName,
+               last.windowTitle == entry.windowTitle,
+               last.isAfk == entry.isAfk,
+               last.categoryName == entry.categoryName {
+                let merged = TimelineEntry(
+                    id: last.id,
+                    startTs: min(last.startTs, entry.startTs),
+                    endTs: max(last.endTs, entry.endTs),
+                    durationSecs: last.durationSecs + entry.durationSecs,
+                    bundleId: last.bundleId ?? entry.bundleId,
+                    appName: last.appName,
+                    windowTitle: last.windowTitle,
+                    domain: last.domain ?? entry.domain,
+                    isAfk: last.isAfk,
+                    categoryId: last.categoryId ?? entry.categoryId,
+                    categoryName: last.categoryName,
+                    productivityScore: last.productivityScore
+                )
+                result[result.count - 1] = merged
+            } else {
+                result.append(entry)
+            }
+        }
+        return result
+    }
 }
 
 struct Category: Codable, Identifiable, Hashable {
@@ -245,6 +275,81 @@ struct RulesListResponse: Codable {
     }
 }
 
+struct ManualEntry: Codable, Identifiable {
+    let id: Int64
+    let description: String
+    let categoryId: Int64?
+    let categoryName: String?
+    let categoryColor: String?
+    let startTs: Int64
+    let endTs: Int64?
+    let durationSecs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case id, description
+        case categoryId = "category_id"
+        case categoryName = "category_name"
+        case categoryColor = "category_color"
+        case startTs = "start_ts"
+        case endTs = "end_ts"
+        case durationSecs = "duration_secs"
+    }
+
+    func elapsedSecs(at nowTs: Int64) -> Int64 {
+        if let endTs {
+            return max(0, endTs - startTs)
+        }
+        return max(0, nowTs - startTs)
+    }
+}
+
+struct TimerListResponse: Codable {
+    let active: ManualEntry?
+    let entries: [ManualEntry]
+}
+
+struct StopTimerResponse: Codable {
+    let stopped: ManualEntry?
+}
+
+struct StartTimerPayload: Codable {
+    let description: String
+    let categoryId: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case description
+        case categoryId = "category_id"
+    }
+}
+
+struct CreateManualEntryPayload: Codable {
+    let description: String
+    let categoryId: Int64?
+    let startTs: Int64
+    let endTs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case description
+        case categoryId = "category_id"
+        case startTs = "start_ts"
+        case endTs = "end_ts"
+    }
+}
+
+struct UpdateManualEntryPayload: Codable {
+    let description: String
+    let categoryId: Int64?
+    let startTs: Int64?
+    let endTs: Int64?
+
+    enum CodingKeys: String, CodingKey {
+        case description
+        case categoryId = "category_id"
+        case startTs = "start_ts"
+        case endTs = "end_ts"
+    }
+}
+
 enum TimeRange: String, CaseIterable, Identifiable {
     case live = "Live"
     case oneHour = "1H"
@@ -270,6 +375,7 @@ enum TimeRange: String, CaseIterable, Identifiable {
 
 enum NavSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case timer = "Timer"
     case timeline = "Timeline"
     case categories = "Categories"
     case rules = "Rules & Privacy"
@@ -280,6 +386,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .overview: return "waveform.path.ecg"
+        case .timer: return "play.circle"
         case .timeline: return "clock"
         case .categories: return "square.grid.2x2"
         case .rules: return "lock.shield"
@@ -290,6 +397,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     var eyebrow: String {
         switch self {
         case .overview: return "TELEMETRY"
+        case .timer: return "MANUAL TRACKING"
         case .timeline: return "SPANS"
         case .categories: return "TAXONOMY"
         case .rules: return "ENGINE"
@@ -300,6 +408,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .overview: return "Activity Control Plane"
+        case .timer: return "Time Tracker"
         case .timeline: return "Activity Timeline"
         case .categories: return "Categories & Scoring"
         case .rules: return "Rules & Privacy"
@@ -310,6 +419,7 @@ enum NavSection: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .overview: return "Local-first macOS focus, application flow, and productivity pulse."
+        case .timer: return "Start, stop, and organize manual work sessions in one open view."
         case .timeline: return "Merged application & window spans with pre-persistence privacy rules."
         case .categories: return "Retroactive productivity weights (-2 to +2) applied across all history."
         case .rules: return "Priority-ordered categorization rules and pre-persistence redaction."
@@ -351,5 +461,23 @@ enum Formatters {
 
     static func scoreShort(_ score: Int) -> String {
         score > 0 ? "+\(score)" : "\(score)"
+    }
+
+    static func timerClock(_ totalSecs: Int64) -> String {
+        let secs = max(0, totalSecs)
+        let h = secs / 3600
+        let m = (secs % 3600) / 60
+        let s = secs % 60
+        return String(format: "%02d:%02d:%02d", h, m, s)
+    }
+
+    static func daySectionLabel(_ epochSecs: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(epochSecs))
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today" }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        let fmt = DateFormatter()
+        fmt.dateFormat = "EEE, MMM d"
+        return fmt.string(from: date)
     }
 }

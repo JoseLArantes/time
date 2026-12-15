@@ -6,6 +6,9 @@ struct MenuBarPopoverView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
 
+    @State private var quickTask = ""
+    @State private var quickCategoryId: Int64?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             // Header
@@ -36,30 +39,132 @@ struct MenuBarPopoverView: View {
                 .overlay(Capsule().stroke(TimeTheme.borderHairline, lineWidth: 1))
             }
 
+            // Quick Manual Timer (Toggl-style)
+            VStack(alignment: .leading, spacing: 8) {
+                if let active = store.activeTimer {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(TimeTheme.emerald)
+                            .frame(width: 7, height: 7)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(active.description.isEmpty ? "(No description)" : active.description)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(TimeTheme.textPrimary)
+                                .lineLimit(1)
+                            if let cat = active.categoryName {
+                                Text(cat)
+                                    .font(.system(size: 10))
+                                    .foregroundColor(TimeTheme.gold)
+                            }
+                        }
+                        Spacer()
+                        Text(Formatters.timerClock(active.elapsedSecs(at: store.nowEpoch)))
+                            .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                            .foregroundColor(TimeTheme.textPrimary)
+                        Button {
+                            Task { try? await store.stopTimer() }
+                        } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(.white)
+                                .padding(6)
+                                .background(TimeTheme.coral)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Stop timer")
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        TextField("What are you working on?", text: $quickTask)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 12))
+                            .foregroundColor(TimeTheme.textPrimary)
+                            .onSubmit { startQuickTimer() }
+
+                        Button {
+                            startQuickTimer()
+                        } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 10))
+                                .foregroundColor(Color(hex: 0x090B0F))
+                                .padding(6)
+                                .background(TimeTheme.gold)
+                                .clipShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Start timer")
+                    }
+
+                    if !store.categories.isEmpty {
+                        let selectedName = store.categories.first { $0.id == quickCategoryId }?.name
+                        Menu {
+                            Button("No category") { quickCategoryId = nil }
+                            Divider()
+                            ForEach(store.categories) { cat in
+                                Button(cat.name) { quickCategoryId = cat.id }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(selectedName ?? "+ Category")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(selectedName != nil ? TimeTheme.gold : TimeTheme.textSecondary)
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 8))
+                                    .foregroundColor(TimeTheme.textMuted)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(selectedName != nil ? TimeTheme.gold.opacity(0.12) : Color.white.opacity(0.05))
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize(horizontal: true, vertical: false)
+                    }
+                }
+
+                let recentManual = store.manualEntries.filter { $0.endTs != nil }.prefix(2)
+                if !recentManual.isEmpty && store.activeTimer == nil {
+                    Divider().background(TimeTheme.borderHairline)
+                    ForEach(recentManual) { entry in
+                        HStack(spacing: 6) {
+                            Text(entry.description.isEmpty ? "(No description)" : entry.description)
+                                .font(.system(size: 11))
+                                .foregroundColor(TimeTheme.textSecondary)
+                                .lineLimit(1)
+                            Spacer()
+                            Text(Formatters.duration(entry.elapsedSecs(at: store.nowEpoch)))
+                                .font(.system(size: 10, design: .monospaced))
+                                .foregroundColor(TimeTheme.textMuted)
+                            Button {
+                                Task { try? await store.continueEntry(entry) }
+                            } label: {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 9))
+                                    .foregroundColor(TimeTheme.gold)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Resume")
+                        }
+                    }
+                }
+            }
+            .padding(10)
+            .obsidianPanel(cornerRadius: 10, background: TimeTheme.card)
+
             // Current Active App
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.isLive ? (store.status.currentAppName ?? "Idle") : "Daemon Offline")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(TimeTheme.textPrimary)
-                    if store.isLive && !store.hasEffectiveAccessibility {
-                        Button {
-                            MacPermissions.openAccessibilitySettings()
-                        } label: {
-                            Text("App-only · Grant Accessibility →")
-                                .font(.system(size: 11))
-                                .foregroundColor(TimeTheme.gold)
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Text(
-                            store.isLive
-                            ? "macOS · Window titles active"
-                            : "Click Start Daemon to begin tracking"
-                        )
-                        .font(.system(size: 11))
-                        .foregroundColor(TimeTheme.textSecondary)
-                    }
+                    Text(
+                        store.isLive
+                        ? "Active · Local tracking"
+                        : "Click Start Daemon to begin tracking"
+                    )
+                    .font(.system(size: 11))
+                    .foregroundColor(TimeTheme.textSecondary)
                 }
                 Spacer()
                 Text(Formatters.relativeAge(store.status.lastSampleTs))
@@ -206,5 +311,13 @@ struct MenuBarPopoverView: View {
         .padding(14)
         .frame(width: 332)
         .background(TimeTheme.canvas)
+    }
+
+    private func startQuickTimer() {
+        let task = quickTask
+        quickTask = ""
+        Task {
+            try? await store.startTimer(description: task, categoryId: quickCategoryId)
+        }
     }
 }

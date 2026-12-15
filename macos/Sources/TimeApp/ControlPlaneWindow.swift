@@ -74,7 +74,7 @@ struct ControlPlaneWindow: View {
 
                         Text(
                             store.isLive
-                            ? (store.hasEffectiveAccessibility ? "Window titles · macOS" : "App-only · No AX trust")
+                            ? "Tracking active · macOS"
                             : "Start daemon to record"
                         )
                         .font(.system(size: 11))
@@ -123,74 +123,29 @@ struct ControlPlaneWindow: View {
             // Main Area
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    // Top Bar
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(store.selectedSection.eyebrow)
-                                .font(.system(size: 10, weight: .semibold))
-                                .tracking(1)
-                                .foregroundColor(TimeTheme.textMuted)
-                            Text(store.selectedSection.title)
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundColor(TimeTheme.textPrimary)
-                            Text(store.selectedSection.subtitle)
-                                .font(.system(size: 12))
-                                .foregroundColor(TimeTheme.textSecondary)
+                    // Top Bar (reflows cleanly on narrower windows without wrapping buttons)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 14) {
+                            topBarTitle
+                            Spacer(minLength: 12)
+                            HStack(spacing: 10) {
+                                topBarSearch(width: 170)
+                                topBarStatusPill
+                                topBarRangeGroup
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
                         }
 
-                        Spacer()
-
-                        HStack(spacing: 10) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 11))
-                                    .foregroundColor(TimeTheme.textMuted)
-                                TextField("Filter apps or titles...", text: $store.searchQuery)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 12))
-                                    .foregroundColor(TimeTheme.textPrimary)
-                                    .frame(width: 160)
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .top, spacing: 12) {
+                                topBarTitle
+                                Spacer(minLength: 8)
+                                topBarStatusPill
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
-
-                            Button {
-                                store.selectedSection = .settings
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Circle()
-                                        .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
-                                        .frame(width: 6, height: 6)
-                                    Text(store.isLive ? "LIVE · 127.0.0.1" : "OFFLINE")
-                                        .font(.system(size: 11, design: .monospaced))
-                                        .foregroundColor(TimeTheme.textSecondary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
+                            HStack(spacing: 10) {
+                                topBarSearch(width: nil)
+                                topBarRangeGroup
                             }
-                            .buttonStyle(.plain)
-
-                            HStack(spacing: 2) {
-                                ForEach(TimeRange.allCases) { r in
-                                    let active = store.selectedRange == r
-                                    Button {
-                                        store.setRange(r)
-                                    } label: {
-                                        Text(r.rawValue)
-                                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                            .foregroundColor(active ? TimeTheme.textPrimary : TimeTheme.textSecondary)
-                                            .padding(.horizontal, 9)
-                                            .padding(.vertical, 5)
-                                            .background(active ? TimeTheme.elevated : Color.clear)
-                                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                            .padding(2)
-                            .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
                         }
                     }
 
@@ -198,6 +153,8 @@ struct ControlPlaneWindow: View {
                     switch store.selectedSection {
                     case .overview:
                         OverviewView(store: store)
+                    case .timer:
+                        TimerView(store: store)
                     case .timeline:
                         TimelineView(store: store)
                     case .categories:
@@ -221,5 +178,84 @@ struct ControlPlaneWindow: View {
             )
         }
         .preferredColorScheme(.dark)
+    }
+
+    private var topBarTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(store.selectedSection.eyebrow)
+                .font(.system(size: 10, weight: .semibold))
+                .tracking(1)
+                .foregroundColor(TimeTheme.textMuted)
+            Text(store.selectedSection.title)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(TimeTheme.textPrimary)
+                .lineLimit(1)
+            Text(store.selectedSection.subtitle)
+                .font(.system(size: 12))
+                .foregroundColor(TimeTheme.textSecondary)
+                .lineLimit(2)
+        }
+    }
+
+    private func topBarSearch(width: CGFloat?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11))
+                .foregroundColor(TimeTheme.textMuted)
+            TextField("Filter apps or titles...", text: $store.searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12))
+                .foregroundColor(TimeTheme.textPrimary)
+                .frame(minWidth: 120, maxWidth: width ?? .infinity)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
+    }
+
+    private var topBarStatusPill: some View {
+        Button {
+            store.selectedSection = .settings
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(store.isLive ? TimeTheme.emerald : TimeTheme.coral)
+                    .frame(width: 6, height: 6)
+                Text(store.isLive ? "LIVE · 127.0.0.1" : "OFFLINE")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(TimeTheme.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .fixedSize(horizontal: true, vertical: false)
+            .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var topBarRangeGroup: some View {
+        HStack(spacing: 2) {
+            ForEach(TimeRange.allCases) { r in
+                let active = store.selectedRange == r
+                Button {
+                    store.setRange(r)
+                } label: {
+                    Text(r.rawValue)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundColor(active ? TimeTheme.textPrimary : TimeTheme.textSecondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .background(active ? TimeTheme.elevated : Color.clear)
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .fixedSize(horizontal: true, vertical: false)
+        .obsidianPanel(cornerRadius: 7, background: TimeTheme.panel)
     }
 }

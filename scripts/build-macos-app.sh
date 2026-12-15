@@ -30,8 +30,12 @@ chmod +x "$MACOS_DIR/TimeApp" "$MACOS_DIR/time"
 
 LOGO_SVG="$ROOT_DIR/assets/time_logo.svg"
 LOGO_PNG="$ROOT_DIR/assets/time_logo.png"
+LOGO_W_PNG="$ROOT_DIR/assets/time_logo_w.png"
 if [ -f "$LOGO_PNG" ]; then
     cp "$LOGO_PNG" "$RESOURCES_DIR/time_logo.png"
+fi
+if [ -f "$LOGO_W_PNG" ]; then
+    cp "$LOGO_W_PNG" "$RESOURCES_DIR/time_logo_w.png"
 fi
 
 if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_PNG" ]; then
@@ -39,15 +43,13 @@ if [ -f "$LOGO_SVG" ] || [ -f "$LOGO_PNG" ]; then
     TMP_ICON_DIR="$(mktemp -d)"
     RENDERED_PNG=""
 
-    if [ -f "$LOGO_SVG" ]; then
+    if [ -f "$LOGO_PNG" ]; then
+        RENDERED_PNG="$LOGO_PNG"
+    elif [ -f "$LOGO_SVG" ]; then
         qlmanage -t -s 1024 -o "$TMP_ICON_DIR" "$LOGO_SVG" >/dev/null 2>&1 || true
         if [ -f "$TMP_ICON_DIR/time_logo.svg.png" ]; then
             RENDERED_PNG="$TMP_ICON_DIR/time_logo.svg.png"
         fi
-    fi
-
-    if [ -z "$RENDERED_PNG" ] && [ -f "$LOGO_PNG" ]; then
-        RENDERED_PNG="$LOGO_PNG"
     fi
 
     if [ -n "$RENDERED_PNG" ]; then
@@ -158,12 +160,8 @@ SWIFT
 
         iconutil -c icns "$ICONSET_DIR" -o "$RESOURCES_DIR/AppIcon.icns"
 
-        # Use the native transparent assets/time_logo.png for the 22x16pt (@2x = 44x32px) menu bar icon
-        if [ -f "$LOGO_PNG" ]; then
-            sips -z 32 44 "$LOGO_PNG" --out "$RESOURCES_DIR/MenuBarIcon.png" >/dev/null
-        else
-            sips -z 32 44 "$SQUARE_PNG" --out "$RESOURCES_DIR/MenuBarIcon.png" >/dev/null
-        fi
+        # Preserve natural aspect ratio for the 18pt (@2x = 36px max side) menu bar icon
+        sips -Z 36 "$RENDERED_PNG" --out "$RESOURCES_DIR/MenuBarIcon.png" >/dev/null
     else
         echo "Warning: could not render logo from assets/" >&2
     fi

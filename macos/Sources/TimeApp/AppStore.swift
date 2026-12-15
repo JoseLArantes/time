@@ -40,11 +40,15 @@ final class AppStore: ObservableObject {
     @Published var categories: [Category] = []
     @Published var categorizationRules: [CategorizationRule] = []
     @Published var privacyRules: [PrivacyRule] = []
+    @Published var activeTimer: ManualEntry?
+    @Published var manualEntries: [ManualEntry] = []
+    @Published var nowEpoch: Int64 = Int64(Date().timeIntervalSince1970)
 
     @Published var connectionError: String?
     @Published var daemonActionMessage: String?
 
     private var pollTimer: Timer?
+    private var tickTimer: Timer?
     private var daemonProcess: Process?
     private var autoRestartedForAx = false
     private var activeObserver: NSObjectProtocol?
@@ -62,7 +66,7 @@ final class AppStore: ObservableObject {
             ?? TimeAPIClient.readLocalToken()
             ?? ""
 
-        Task { await refresh() }
+        Task { await bootstrapOnLaunch() }
         startPolling()
 
         activeObserver = NotificationCenter.default.addObserver(
@@ -83,6 +87,13 @@ final class AppStore: ObservableObject {
             Task { @MainActor in
                 await self?.refresh()
             }
+        }
+    }
+
+    private func bootstrapOnLaunch() async {
+        await refresh()
+        if !isLive, resolveDaemonBinary() != nil {
+            await startDaemon()
         }
     }
 
@@ -116,8 +127,10 @@ final class AppStore: ObservableObject {
             async let tl = client.timeline(from: from, to: to)
             async let cats = client.listCategories()
             async let rules = client.listRules()
+            async let timerResp = client.getTimer()
 
-            let (healthVal, statusVal, sumVal, tlVal, catsVal, rulesVal) = try await (h, st, sum, tl, cats, rules)
+            let (healthVal, statusVal, sumVal, tlVal, catsVal, rulesVal, timerVal) =
+                try await (h, st, sum, tl, cats, rules, timerResp)
             self.health = healthVal
             self.status = statusVal
             self.summary = sumVal
@@ -125,6 +138,10 @@ final class AppStore: ObservableObject {
             self.categories = catsVal
             self.categorizationRules = rulesVal.categorizationRules
             self.privacyRules = rulesVal.privacyRules
+            self.activeTimer = timerVal.active
+            self.manualEntries = timerVal.entries
+            self.nowEpoch = Int64(Date().timeIntervalSince1970)
+            self.syncTickTimer()
             self.isLive = true
             self.connectionError = nil
 
@@ -146,7 +163,25 @@ final class AppStore: ObservableObject {
         categories = []
         categorizationRules = []
         privacyRules = []
+        activeTimer = nil
+        manualEntries = []
+        syncTickTimer()
         connectionError = error
+    }
+
+    private func syncTickTimer() {
+        if activeTimer != nil {
+            if tickTimer == nil {
+                tickTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.nowEpoch = Int64(Date().timeIntervalSince1970)
+                    }
+                }
+            }
+        } else {
+            tickTimer?.invalidate()
+            tickTimer = nil
+        }
     }
 
     func saveConnection(url: String, token: String) async -> Bool {
@@ -200,6 +235,61 @@ final class AppStore: ObservableObject {
         guard isLive else { throw StoreError.daemonOffline }
         let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
         try await client.deletePrivacyRule(id: id)
+        await refresh()
+    }
+
+    func startTimer(description: String, categoryId: Int64?) async throws {
+        if !isLive {
+            await startDaemon()
+        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        let started = try await client.startTimer(description: description, categoryId: categoryId)
+        activeTimer = started
+        nowEpoch = Int64(Date().timeIntervalSince1970)
+        syncTickTimer()
+        await refresh()
+    }
+
+    func stopTimer() async throws {
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        _ = try await client.stopTimer()
+        activeTimer = nil
+        syncTickTimer()
+        await refresh()
+    }
+
+    func continueEntry(_ entry: ManualEntry) async throws {
+        try await startTimer(description: entry.description, categoryId: entry.categoryId)
+    }
+
+    func createManualEntry(description: String, categoryId: Int64?, startTs: Int64, endTs: Int64) async throws {
+        if !isLive {
+            await startDaemon()
+        }
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        _ = try await client.createManualEntry(
+            CreateManualEntryPayload(description: description, categoryId: categoryId, startTs: startTs, endTs: endTs)
+        )
+        await refresh()
+    }
+
+    func updateManualEntry(id: Int64, description: String, categoryId: Int64?, startTs: Int64? = nil, endTs: Int64? = nil) async throws {
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        _ = try await client.updateManualEntry(
+            id: id,
+            payload: UpdateManualEntryPayload(description: description, categoryId: categoryId, startTs: startTs, endTs: endTs)
+        )
+        await refresh()
+    }
+
+    func deleteManualEntry(id: Int64) async throws {
+        guard isLive else { throw StoreError.daemonOffline }
+        let client = TimeAPIClient(baseURL: apiURL, token: apiToken)
+        try await client.deleteManualEntry(id: id)
         await refresh()
     }
 

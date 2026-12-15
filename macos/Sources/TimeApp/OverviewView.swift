@@ -11,7 +11,8 @@ struct OverviewView: View {
 
     private var recentSpans: [TimelineEntry] {
         let q = store.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return store.timeline.filter { entry in
+        let merged = TimelineEntry.mergeSequential(store.timeline)
+        return merged.filter { entry in
             if q.isEmpty { return true }
             return entry.appName.lowercased().contains(q)
                 || (entry.windowTitle?.lowercased().contains(q) ?? false)
@@ -32,8 +33,10 @@ struct OverviewView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundColor(Color(hex: 0x090B0F))
+                    .lineLimit(1)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
+                    .fixedSize(horizontal: true, vertical: false)
                     .background(TimeTheme.gold)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
@@ -43,8 +46,10 @@ struct OverviewView: View {
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundColor(TimeTheme.textPrimary)
+                    .lineLimit(1)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
+                    .fixedSize(horizontal: true, vertical: false)
                     .obsidianPanel(cornerRadius: 6, background: TimeTheme.card)
                 }
                 .padding(.horizontal, 14)
@@ -54,42 +59,6 @@ struct OverviewView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(TimeTheme.coral.opacity(0.25), lineWidth: 1)
-                )
-            } else if !store.hasEffectiveAccessibility && !store.accessibilityBannerDismissed {
-                HStack(spacing: 10) {
-                    Text("APP-ONLY TRACKING · Grant macOS Accessibility permission to Time.app (if already enabled after a rebuild, remove and re-add Time.app in Accessibility).")
-                        .font(.system(size: 12))
-                        .foregroundColor(TimeTheme.textSecondary)
-                    Spacer()
-                    Button("Open Accessibility Settings") {
-                        MacPermissions.openAccessibilitySettings()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundColor(Color(hex: 0x090B0F))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(TimeTheme.gold)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-
-                    Button {
-                        store.accessibilityBannerDismissed = true
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(TimeTheme.textMuted)
-                            .padding(5)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Dismiss for this session")
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(TimeTheme.gold.opacity(0.08))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(TimeTheme.gold.opacity(0.25), lineWidth: 1)
                 )
             }
 
@@ -108,7 +77,7 @@ struct OverviewView: View {
                 ? Int((Double(productiveSecs) / Double(store.summary.totalActiveSecs) * 100.0).rounded())
                 : 0
 
-            HStack(spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 195), spacing: 12)], spacing: 12) {
                 KpiCard(
                     title: "Active Time",
                     value: Formatters.duration(store.summary.totalActiveSecs),
@@ -139,23 +108,22 @@ struct OverviewView: View {
                 )
             }
 
-            // Bottom 3-Column Telemetry Row
-            HStack(alignment: .top, spacing: 12) {
+            // Bottom Adaptive Telemetry Row
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 12)], alignment: .leading, spacing: 12) {
                 ActivityFlowChartPanel(timeline: store.timeline)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 CategorySharePanel(
                     categories: store.summary.byCategory,
                     totalActiveSecs: store.summary.totalActiveSecs
                 )
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
                 RecentSpansPanel(
                     spans: recentSpans,
-                    accessibilityGranted: store.hasEffectiveAccessibility,
                     onViewAll: { store.selectedSection = .timeline }
                 )
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
         }
     }
@@ -333,7 +301,6 @@ private struct CategorySharePanel: View {
 
 private struct RecentSpansPanel: View {
     let spans: [TimelineEntry]
-    let accessibilityGranted: Bool
     let onViewAll: () -> Void
 
     var body: some View {
@@ -369,9 +336,7 @@ private struct RecentSpansPanel: View {
                             .lineLimit(1)
                         Text(
                             span.windowTitle
-                            ?? (span.isAfk
-                                ? "Idle / AFK"
-                                : (accessibilityGranted ? "Redacted title" : "App-only (grant Accessibility)"))
+                            ?? (span.isAfk ? "Idle / AFK" : span.categoryName)
                         )
                             .font(.system(size: 11))
                             .foregroundColor(TimeTheme.textMuted)

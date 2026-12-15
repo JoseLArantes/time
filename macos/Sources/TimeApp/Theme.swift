@@ -78,10 +78,13 @@ struct BrandLogoView: View {
     var height: CGFloat = 20
 
     private var logoImage: NSImage? {
-        guard let url = Bundle.main.url(forResource: "time_logo", withExtension: "png") else {
-            return nil
+        if let url = Bundle.main.url(forResource: "time_logo_w", withExtension: "png") {
+            return NSImage(contentsOf: url)
         }
-        return NSImage(contentsOf: url)
+        if let url = Bundle.main.url(forResource: "time_logo", withExtension: "png") {
+            return NSImage(contentsOf: url)
+        }
+        return nil
     }
 
     var body: some View {

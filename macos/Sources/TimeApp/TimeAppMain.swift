@@ -27,8 +27,11 @@ struct TimeAppMain: App {
               let img = NSImage(contentsOf: url) else {
             return nil
         }
-        img.size = NSSize(width: 22, height: 16)
-        img.isTemplate = false
+        let raw = img.size
+        let targetHeight: CGFloat = 18
+        let targetWidth = raw.height > 0 ? targetHeight * (raw.width / raw.height) : targetHeight
+        img.size = NSSize(width: targetWidth, height: targetHeight)
+        img.isTemplate = true
         return img
     }
 
@@ -38,13 +41,16 @@ struct TimeAppMain: App {
             MenuBarPopoverView(store: store)
                 .preferredColorScheme(.dark)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 if let menuBarIcon {
                     Image(nsImage: menuBarIcon)
                 } else {
                     Image(systemName: "timer")
                 }
-                if store.isLive {
+                if let active = store.activeTimer {
+                    Text(Formatters.timerClock(active.elapsedSecs(at: store.nowEpoch)))
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                } else if store.isLive {
                     Text("\(Int(store.summary.productivityPulse.rounded()))")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
                 }
@@ -54,7 +60,7 @@ struct TimeAppMain: App {
 
         Window("Time — Activity Control Plane", id: "control-plane") {
             ControlPlaneWindow(store: store)
-                .frame(minWidth: 1080, minHeight: 720)
+                .frame(minWidth: 820, minHeight: 620)
         }
         .defaultSize(width: 1280, height: 820)
     }
