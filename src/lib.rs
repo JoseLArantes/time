@@ -3,6 +3,7 @@ pub mod api;
 pub mod cli;
 pub mod collector;
 pub mod config;
+pub mod daemon;
 pub mod error;
 pub mod pipeline;
 pub mod rules;

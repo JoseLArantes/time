@@ -41,6 +41,16 @@ impl OpenSpan {
     }
 }
 
+/// Canonical outcome of processing one activity sample through the pipeline.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SampleOutcome {
+    pub is_afk: bool,
+    pub is_screen_locked: bool,
+    pub timestamp: i64,
+    pub app_name: String,
+    pub ignored: bool,
+}
+
 /// Processes raw platform samples through privacy filtering, AFK detection, and interval merging.
 pub struct ActivityPipeline {
     storage: Storage,
@@ -61,8 +71,13 @@ impl ActivityPipeline {
     }
 
     /// Processes one sample, applying privacy rules before persistence and merging identical spans.
-    pub fn process_sample(&mut self, mut sample: ActivitySample) -> Result<(), StorageError> {
+    pub fn process_sample(
+        &mut self,
+        mut sample: ActivitySample,
+    ) -> Result<SampleOutcome, StorageError> {
         let is_afk = sample.is_screen_locked || sample.idle_secs >= self.idle_threshold_secs as f64;
+        let is_screen_locked = sample.is_screen_locked;
+        let timestamp = sample.timestamp;
 
         if is_afk {
             sample.bundle_id = None;
@@ -83,11 +98,25 @@ impl ActivityPipeline {
                             self.storage.extend_span(open.id, sample.timestamp)?;
                         }
                     }
-                    return Ok(());
+                    return Ok(SampleOutcome {
+                        is_afk: false,
+                        is_screen_locked,
+                        timestamp,
+                        app_name: sample.app_name,
+                        ignored: true,
+                    });
                 }
                 PrivacyOutcome::RedactedTitle | PrivacyOutcome::Keep => {}
             }
         }
+
+        let outcome = SampleOutcome {
+            is_afk,
+            is_screen_locked,
+            timestamp,
+            app_name: sample.app_name.clone(),
+            ignored: false,
+        };
 
         if let Some(open) = self.open_span.as_mut() {
             let gap = sample.timestamp - open.end_ts;
@@ -97,7 +126,7 @@ impl ActivityPipeline {
                         self.storage.extend_span(open.id, sample.timestamp)?;
                         open.end_ts = sample.timestamp;
                     }
-                    return Ok(());
+                    return Ok(outcome);
                 } else if sample.timestamp > open.end_ts {
                     // Close the previous span cleanly at the transition timestamp.
                     self.storage.extend_span(open.id, sample.timestamp)?;
@@ -124,7 +153,7 @@ impl ActivityPipeline {
             is_afk,
         });
 
-        Ok(())
+        Ok(outcome)
     }
 
     /// Flushes/closes the active in-memory span on shutdown.
@@ -229,10 +258,13 @@ mod tests {
 
         let mut pipeline = ActivityPipeline::new(storage.clone(), 120, 30);
 
-        pipeline
+        let o1 = pipeline
             .process_sample(mk_sample(100, "Safari", Some("SecretProject"), 0.0, false))
             .expect("ignored");
-        pipeline
+        assert!(o1.ignored);
+        assert!(!o1.is_afk);
+
+        let o2 = pipeline
             .process_sample(mk_sample(
                 105,
                 "1Password",
@@ -241,9 +273,15 @@ mod tests {
                 false,
             ))
             .expect("redacted");
-        pipeline
+        assert!(!o2.ignored);
+        assert!(!o2.is_afk);
+        assert_eq!(o2.app_name, "1Password");
+
+        let o3 = pipeline
             .process_sample(mk_sample(110, "Code", Some("lib.rs"), 150.0, false))
             .expect("afk");
+        assert!(o3.is_afk);
+        assert_eq!(o3.app_name, "Idle");
 
         let all_spans = storage
             .query_spans(&SpanQuery {
