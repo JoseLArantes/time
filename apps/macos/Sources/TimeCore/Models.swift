@@ -556,6 +556,7 @@ public enum TimeRange: String, CaseIterable, Identifiable {
 
 public enum NavSection: String, CaseIterable, Identifiable {
     case overview = "Overview"
+    case day = "Day"
     case timer = "Timer"
     case timeline = "Timeline"
     case reports = "Reports"
@@ -568,6 +569,7 @@ public enum NavSection: String, CaseIterable, Identifiable {
     public var icon: String {
         switch self {
         case .overview: return "waveform.path.ecg"
+        case .day: return "calendar.day.timeline.left"
         case .timer: return "play.circle"
         case .timeline: return "clock"
         case .reports: return "doc.text.magnifyingglass"
@@ -580,6 +582,7 @@ public enum NavSection: String, CaseIterable, Identifiable {
     public var eyebrow: String {
         switch self {
         case .overview: return "TELEMETRY"
+        case .day: return "DAILY FLOW"
         case .timer: return "MANUAL TRACKING"
         case .timeline: return "SPANS"
         case .reports: return "ANALYTICS & BILLING"
@@ -592,6 +595,7 @@ public enum NavSection: String, CaseIterable, Identifiable {
     public var title: String {
         switch self {
         case .overview: return "Activity Control Plane"
+        case .day: return "Day Timeline"
         case .timer: return "Time Tracker"
         case .timeline: return "Activity Timeline"
         case .reports: return "Reports & Invoices"
@@ -604,6 +608,7 @@ public enum NavSection: String, CaseIterable, Identifiable {
     public var subtitle: String {
         switch self {
         case .overview: return "Focus, application flow, and productivity pulse."
+        case .day: return "Your day grouped into focus blocks and context-switch clusters to help you steer your time."
         case .timer: return "Start, stop, and organize manual work sessions in one open view."
         case .timeline: return "Merged application & window spans with pre-persistence privacy rules."
         case .reports: return "Filterable activity & billing reports with HTML/PDF export and invoicing."

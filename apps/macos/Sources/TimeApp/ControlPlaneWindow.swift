@@ -132,7 +132,9 @@ struct ControlPlaneWindow: View {
                             HStack(spacing: 10) {
                                 topBarSearch(width: 170)
                                 topBarStatusPill
-                                topBarRangeGroup
+                                if store.selectedSection != .day {
+                                    topBarRangeGroup
+                                }
                             }
                             .fixedSize(horizontal: true, vertical: false)
                         }
@@ -145,7 +147,9 @@ struct ControlPlaneWindow: View {
                             }
                             HStack(spacing: 10) {
                                 topBarSearch(width: nil)
-                                topBarRangeGroup
+                                if store.selectedSection != .day {
+                                    topBarRangeGroup
+                                }
                             }
                         }
                     }
@@ -154,6 +158,8 @@ struct ControlPlaneWindow: View {
                     switch store.selectedSection {
                     case .overview:
                         OverviewView(store: store)
+                    case .day:
+                        DayView(store: store)
                     case .timer:
                         TimerView(store: store)
                     case .timeline:

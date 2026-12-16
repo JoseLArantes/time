@@ -349,6 +349,18 @@ final class AppStore: ObservableObject {
         runtime.shutdownManagedDaemon()
     }
 
+    func fetchDayTimeline(for dayStart: Date) async -> [TimelineEntry] {
+        guard isLive else { return [] }
+        let start = Calendar.current.startOfDay(for: dayStart)
+        let from = Int64(start.timeIntervalSince1970)
+        let to = from + 86_400
+        do {
+            return try await runtime.timeline(from: from, to: to, limit: 2000)
+        } catch {
+            return []
+        }
+    }
+
     func fetchReportData(from: Int64, to: Int64) async -> (
         summary: SummaryResponse,
         timeline: [TimelineEntry],
