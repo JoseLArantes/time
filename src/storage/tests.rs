@@ -77,6 +77,18 @@ fn seed_catalog_loads_all_categories_and_is_idempotent() {
     assert!(rules
         .iter()
         .any(|rule| rule.pattern == "google-chrome.desktop" && rule.priority == 55));
+    assert!(rules
+        .iter()
+        .any(|rule| rule.pattern == "Code.exe" && rule.priority == 50));
+    let macos_patterns: std::collections::HashSet<&str> = rules
+        .iter()
+        .filter(|rule| rule.priority == 60)
+        .map(|rule| rule.pattern.as_str())
+        .collect();
+    assert!(rules
+        .iter()
+        .filter(|rule| rule.priority == 50)
+        .all(|rule| !macos_patterns.contains(rule.pattern.as_str())));
 
     // Re-applying seed catalog should not duplicate categories or rules
     storage

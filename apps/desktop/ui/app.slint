@@ -1,0 +1,455 @@
+import {
+    AboutSlint,
+    Button,
+    CheckBox,
+    ComboBox,
+    Dialog,
+    HorizontalBox,
+    LineEdit,
+    ScrollView,
+    TabWidget,
+    TextEdit,
+    VerticalBox,
+} from "std-widgets.slint";
+
+export struct Row {
+    key: string,
+    text: string,
+}
+
+component Heading inherits Text {
+    color: #E8B86D;
+    font-weight: 600;
+    font-size: 16px;
+    horizontal-alignment: left;
+}
+
+component Body inherits Text {
+    color: #e8e6e3;
+    wrap: word-wrap;
+    horizontal-alignment: left;
+}
+
+export component MainWindow inherits Window {
+    title: "Time";
+    preferred-width: 1080px;
+    preferred-height: 740px;
+    background: #060709;
+
+    in-out property <string> status-text: "Offline";
+    in-out property <brush> status-brush: #E06C75;
+    in-out property <string> message: "";
+    in-out property <string> active-label: "Active 0h 0m";
+    in-out property <string> afk-label: "AFK 0h 0m";
+    in-out property <string> pulse-label: "Pulse 0";
+    in-out property <string> current-app: "No focused app yet";
+    in-out property <[string]> category-bars;
+    in-out property <[string]> recent-lines;
+
+    in-out property <string> day-title: "Today";
+    in-out property <int> day-mode-index: 0;
+    in-out property <string> day-metrics: "";
+    in-out property <string> day-hours: "";
+    in-out property <[Row]> day-blocks;
+    in-out property <string> day-detail: "";
+
+    in-out property <string> timer-status: "Timer stopped";
+    in-out property <string> timer-description: "";
+    in-out property <[string]> timer-categories: ["None"];
+    in-out property <int> timer-category-index: 0;
+    in-out property <[Row]> timer-rows;
+
+    in-out property <int> range-index: 0;
+    in-out property <[string]> timeline-categories: ["All"];
+    in-out property <int> timeline-category-index: 0;
+    in-out property <string> timeline-search: "";
+    in-out property <bool> show-afk: false;
+    in-out property <[string]> timeline-lines;
+
+    in-out property <int> source-index: 2;
+    in-out property <int> group-index: 0;
+    in-out property <int> rounding-index: 0;
+    in-out property <bool> productive-only: false;
+    in-out property <string> hourly-rate: "";
+    in-out property <string> client-name: "";
+    in-out property <string> report-text: "";
+
+    in-out property <string> category-name: "";
+    in-out property <string> category-score: "";
+    in-out property <string> category-color: "";
+    in-out property <[Row]> category-rows;
+
+    in-out property <int> rule-kind-index: 0;
+    in-out property <int> rule-field-index: 0;
+    in-out property <int> rule-match-index: 0;
+    in-out property <string> rule-pattern: "";
+    in-out property <string> rule-priority: "50";
+    in-out property <[string]> rule-categories: ["None"];
+    in-out property <int> rule-category-index: 0;
+    in-out property <int> rule-action-index: 0;
+    in-out property <[Row]> rule-rows;
+    in-out property <[Row]> privacy-rows;
+
+    in-out property <string> data-dir-label: "";
+    in-out property <string> token-label: "";
+    in-out property <string> capability: "Collector: waiting for the daemon";
+    in-out property <string> settings-hint: "";
+    in-out property <bool> app-autostart: false;
+    in-out property <bool> daemon-autostart: false;
+
+    callback range-changed();
+    callback shift-day(int);
+    callback day-mode-changed();
+    callback select-block(string);
+    callback start-timer();
+    callback stop-timer();
+    callback save-timer();
+    callback edit-timer(string);
+    callback delete-timer(string);
+    callback timeline-changed();
+    callback build-report();
+    callback export-html();
+    callback export-text();
+    callback save-category();
+    callback edit-category(string);
+    callback delete-category(string);
+    callback save-rule();
+    callback edit-rule(string);
+    callback delete-rule(string);
+    callback edit-privacy(string);
+    callback delete-privacy(string);
+    callback app-autostart-changed();
+    callback daemon-autostart-changed();
+    callback quit();
+
+    about-dialog := Dialog {
+        title: "About Time";
+        VerticalBox {
+            Text {
+                text: "Time keeps activity on this computer.";
+                wrap: word-wrap;
+            }
+            AboutSlint {}
+        }
+    }
+
+    VerticalLayout {
+        spacing: 0px;
+
+        MenuBar {
+            Menu {
+                title: "Time";
+                MenuItem {
+                    title: "About";
+                    activated => {
+                        about-dialog.show();
+                    }
+                }
+                MenuItem {
+                    title: "Quit";
+                    activated => {
+                        root.quit();
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            padding: 12px;
+            Heading { text: "Time"; }
+            Body {
+                text: root.status-text;
+                color: root.status-brush;
+            }
+        }
+        Body {
+            text: root.message;
+            color: #E8B86D;
+        }
+
+        TabWidget {
+            vertical-stretch: 1;
+
+            Tab {
+                title: "Overview";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Overview"; }
+                        Body { text: root.active-label; }
+                        Body { text: root.afk-label; }
+                        Body { text: root.pulse-label; }
+                        Body { text: root.current-app; }
+                        Heading { text: "Categories"; }
+                        for line in root.category-bars: Body { text: line; }
+                        Heading { text: "Recent"; }
+                        for line in root.recent-lines: Body { text: line; }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Day";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Day"; }
+                        HorizontalBox {
+                            Button {
+                                text: "Previous";
+                                clicked => {
+                                    root.shift-day(-1);
+                                }
+                            }
+                            Body { text: root.day-title; vertical-alignment: center; }
+                            Button {
+                                text: "Next";
+                                clicked => {
+                                    root.shift-day(1);
+                                }
+                            }
+                        }
+                        ComboBox {
+                            model: ["Smart Chunks", "Hourly"];
+                            current-index <=> root.day-mode-index;
+                            selected => {
+                                root.day-mode-changed();
+                            }
+                        }
+                        Body { text: root.day-metrics; }
+                        Body { text: root.day-hours; }
+                        for block in root.day-blocks: Button {
+                            text: block.text;
+                            clicked => {
+                                root.select-block(block.key);
+                            }
+                        }
+                        Heading { text: "Detail"; }
+                        Body { text: root.day-detail; }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Timer";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Timer"; }
+                        Body { text: root.timer-status; }
+                        LineEdit {
+                            placeholder-text: "What are you doing?";
+                            text <=> root.timer-description;
+                        }
+                        ComboBox {
+                            model: root.timer-categories;
+                            current-index <=> root.timer-category-index;
+                        }
+                        HorizontalBox {
+                            Button { text: "Start"; clicked => { root.start-timer(); } }
+                            Button { text: "Stop"; clicked => { root.stop-timer(); } }
+                            Button { text: "Save edit"; clicked => { root.save-timer(); } }
+                        }
+                        for row in root.timer-rows: HorizontalBox {
+                            Body { text: row.text; horizontal-stretch: 1; }
+                            Button { text: "Edit"; clicked => { root.edit-timer(row.key); } }
+                            Button { text: "Delete"; clicked => { root.delete-timer(row.key); } }
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Timeline";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Timeline"; }
+                        ComboBox {
+                            model: ["Today", "7 days", "30 days"];
+                            current-index <=> root.range-index;
+                            selected => { root.range-changed(); }
+                        }
+                        ComboBox {
+                            model: root.timeline-categories;
+                            current-index <=> root.timeline-category-index;
+                            selected => { root.timeline-changed(); }
+                        }
+                        LineEdit {
+                            placeholder-text: "Search";
+                            text <=> root.timeline-search;
+                            edited => { root.timeline-changed(); }
+                        }
+                        CheckBox {
+                            text: "Show AFK";
+                            checked <=> root.show-afk;
+                            toggled => { root.timeline-changed(); }
+                        }
+                        for line in root.timeline-lines: Body { text: line; }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Reports";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Reports"; }
+                        Body {
+                            text: "Export HTML or a plain-text invoice. Open the text file to print. No PDF runtime is bundled.";
+                        }
+                        ComboBox {
+                            model: ["Manual", "Automatic", "Combined"];
+                            current-index <=> root.source-index;
+                        }
+                        ComboBox {
+                            model: ["Category", "Day", "App"];
+                            current-index <=> root.group-index;
+                        }
+                        ComboBox {
+                            model: ["Exact", "Up 5m", "Up 6m", "Up 15m", "Nearest 15m"];
+                            current-index <=> root.rounding-index;
+                        }
+                        CheckBox {
+                            text: "Productive only";
+                            checked <=> root.productive-only;
+                        }
+                        LineEdit {
+                            placeholder-text: "Hourly rate";
+                            text <=> root.hourly-rate;
+                        }
+                        LineEdit {
+                            placeholder-text: "Client";
+                            text <=> root.client-name;
+                        }
+                        HorizontalBox {
+                            Button { text: "Build"; clicked => { root.build-report(); } }
+                            Button { text: "Export HTML"; clicked => { root.export-html(); } }
+                            Button { text: "Save text"; clicked => { root.export-text(); } }
+                        }
+                        TextEdit {
+                            text: root.report-text;
+                            read-only: true;
+                            wrap: word-wrap;
+                            min-height: 180px;
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Categories";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Categories"; }
+                        LineEdit {
+                            placeholder-text: "Category name";
+                            text <=> root.category-name;
+                        }
+                        LineEdit {
+                            placeholder-text: "Score -2 to 2";
+                            text <=> root.category-score;
+                        }
+                        LineEdit {
+                            placeholder-text: "#E8B86D";
+                            text <=> root.category-color;
+                        }
+                        Button { text: "Save category"; clicked => { root.save-category(); } }
+                        for row in root.category-rows: HorizontalBox {
+                            Body { text: row.text; horizontal-stretch: 1; }
+                            Button { text: "Edit"; clicked => { root.edit-category(row.key); } }
+                            Button { text: "Delete"; clicked => { root.delete-category(row.key); } }
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Rules & Privacy";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Rules & Privacy"; }
+                        ComboBox {
+                            model: ["Categorization", "Privacy"];
+                            current-index <=> root.rule-kind-index;
+                        }
+                        ComboBox {
+                            model: ["app_name", "bundle_id", "window_title", "domain"];
+                            current-index <=> root.rule-field-index;
+                        }
+                        ComboBox {
+                            model: ["contains", "exact", "regex"];
+                            current-index <=> root.rule-match-index;
+                        }
+                        LineEdit {
+                            placeholder-text: "Pattern";
+                            text <=> root.rule-pattern;
+                        }
+                        LineEdit {
+                            placeholder-text: "Priority";
+                            text <=> root.rule-priority;
+                        }
+                        ComboBox {
+                            model: root.rule-categories;
+                            current-index <=> root.rule-category-index;
+                        }
+                        ComboBox {
+                            model: ["ignore", "redact_title"];
+                            current-index <=> root.rule-action-index;
+                        }
+                        Button { text: "Save rule"; clicked => { root.save-rule(); } }
+                        Heading { text: "Categorization"; }
+                        for row in root.rule-rows: HorizontalBox {
+                            Body { text: row.text; horizontal-stretch: 1; }
+                            Button { text: "Edit"; clicked => { root.edit-rule(row.key); } }
+                            Button { text: "Delete"; clicked => { root.delete-rule(row.key); } }
+                        }
+                        Heading { text: "Privacy"; }
+                        for row in root.privacy-rows: HorizontalBox {
+                            Body { text: row.text; horizontal-stretch: 1; }
+                            Button { text: "Edit"; clicked => { root.edit-privacy(row.key); } }
+                            Button { text: "Delete"; clicked => { root.delete-privacy(row.key); } }
+                        }
+                    }
+                }
+            }
+
+            Tab {
+                title: "Settings";
+                ScrollView {
+                    VerticalBox {
+                        alignment: start;
+                        Heading { text: "Settings"; }
+                        Body { text: root.data-dir-label; }
+                        Body { text: root.token-label; }
+                        Body { text: root.capability; }
+                        Body { text: root.settings-hint; }
+                        CheckBox {
+                            text: "Run app at login";
+                            checked <=> root.app-autostart;
+                            toggled => { root.app-autostart-changed(); }
+                        }
+                        CheckBox {
+                            text: "Run daemon at login";
+                            checked <=> root.daemon-autostart;
+                            toggled => { root.daemon-autostart-changed(); }
+                        }
+                        HorizontalBox {
+                            Button {
+                                text: "About";
+                                clicked => { about-dialog.show(); }
+                            }
+                            Button {
+                                text: "Quit";
+                                clicked => { root.quit(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

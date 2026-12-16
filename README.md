@@ -4,7 +4,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/JoseLArantes/time?style=flat-square&label=release&color=E8B86D)](https://github.com/JoseLArantes/time/releases)
 [![Downloads](https://img.shields.io/github/downloads/JoseLArantes/time/total?style=flat-square&label=downloads&color=34D399)](https://github.com/JoseLArantes/time/releases)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%2013%2B%20%7C%20Windows%2010%2B%20%7C%20Linux-blue?style=flat-square)
-![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI%20%C2%B7%20WinUI%20%C2%B7%20GTK-0F172A?style=flat-square)
+![Stack](https://img.shields.io/badge/built%20with-Rust%20%C2%B7%20SwiftUI%20%C2%B7%20Slint-0F172A?style=flat-square)
 ![Privacy](https://img.shields.io/badge/privacy-100%25%20Local%20%C2%B7%20SQLite-10B981?style=flat-square)
 
 **Time** is a private, automatic time tracker for your computer. It quietly records which apps and projects you spend your time on, lets you start a 1-click manual timer whenever you want, and turns your day into clean reports and client-ready invoices — **without ever sending your data to the cloud**.
@@ -16,8 +16,8 @@
 | Platform | Status | Notes |
 | --- | --- | --- |
 | **macOS** (13+) | **Available now** | Native menu bar app (`Time.app`) + background tracker |
-| **Linux** | **Available now** | GTK Control Plane, tray, and X11/Wayland collector |
-| **Windows** (10+) | **Available now** | Tray app + background daemon. The full Control Plane window is later |
+| **Linux** | **Available now** | Rust Control Plane, tray, and X11/Wayland collector |
+| **Windows** (10+) | **Available now** | Rust Control Plane (`time-desktop.exe`) + background daemon |
 
 ---
 
@@ -41,14 +41,15 @@
 ### Windows
 
 1. Download `Time-<version>-windows-x86_64.zip` from a release, or build it with `scripts/package-release.sh` on Windows.
-2. Unzip it and run **TimeApp.exe**. A **Time** icon appears in the notification area.
-3. Click the icon for the quick timer, the current app, and today's active time and pulse. **Run at login** starts the tray app. The daemon can also be installed on its own with `time start --install-autostart`, which writes a separate Startup command.
-4. Windows reads the foreground window from the interactive desktop. There is no Accessibility prompt. If an app is running elevated, Time keeps the window title and falls back when the process path cannot be opened.
+2. Unzip it and run **time-desktop.exe**. The zip is that program and **time.exe** only.
+3. The window lists Overview, Day, Timer, Timeline, Reports, Categories, Rules & Privacy, and Settings. It talks to the daemon on `127.0.0.1:5600`. If health fails, it starts `time.exe --data-dir %LOCALAPPDATA%\time daemon` and stops only that child on quit.
+4. **Run app at login** writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\TimeDesktop.cmd`. **Run daemon at login** runs `time start --install-autostart`, which writes a separate `Time.cmd`.
+5. Windows reads the foreground window from the interactive desktop. There is no Accessibility prompt. If an app is running elevated, Time keeps the window title and falls back when the process path cannot be opened. New databases categorize common Windows exe names and AppUserModelIDs.
 
 ### Linux
 
 1. Download `Time-<version>-linux-<arch>.tar.gz` from a release, or build it with `scripts/package-release.sh` on Linux.
-2. Unpack it and run **time-linux**. The window lists Overview, Timer, Timeline, Reports, Categories, Rules & Privacy, and Settings. A status icon offers Show, Start daemon, and Quit.
+2. Unpack it and run **time-desktop**. The window lists Overview, Day, Timer, Timeline, Reports, Categories, Rules & Privacy, and Settings. A status icon offers Show, Start daemon, and Quit.
 3. The app talks to the daemon on `127.0.0.1:5600`. If health fails, it starts `time --data-dir $XDG_DATA_HOME/time daemon` and stops only that child on quit.
 4. **Run app at login** writes `~/.config/autostart/time.desktop`. **Run daemon at login** runs `time start --install-autostart` or `time stop --uninstall-autostart`.
 5. X11 and wlroots compositors report the focused window directly. On GNOME, copy `gnome-extension` to `~/.local/share/gnome-shell/extensions/time-tracker@time.local` and enable Time. Without a window source, Time keeps tracking the desktop name, idle, and lock.
@@ -59,7 +60,7 @@
 
 - **Automatic Time Tracking**: Quietly tracks active apps, pauses automatically when you step away or lock your screen, and merges consecutive sessions so your timeline stays clean.
 - **1-Click Manual Timer**: Click the menu bar icon, type *"What are you working on?"*, pick a category, and press play — or log and edit past sessions anytime.
-- **Reports & Invoices**: Filter your work by date, source (automatic, manual, or combined), and category; apply billing rounding rules; add your name and hourly rate; and export clean **HTML** or **PDF** reports and invoices.
+- **Reports & Invoices**: Filter your work by date, source (automatic, manual, or combined), and category; apply billing rounding rules; add your name and hourly rate; and export an invoice. macOS writes HTML and PDF. Linux and Windows write HTML and a plain-text file you can print. No PDF runtime is bundled with the desktop app.
 - **100% Private & Local**: All history stays on your own computer in a local database. You can also add privacy rules to ignore specific apps or hide sensitive window titles before anything is saved.
 - **Smart Categories**: Comes pre-loaded with 16 everyday categories (Development, Design, Browsers, Communication, Entertainment, and more) with productivity weights you can customize anytime.
 
@@ -71,10 +72,11 @@
 
 - `src/` — Cross-platform Rust core (`analytics`, `api`, `cli`, `collector/{macos,linux,windows}`, `config`, `daemon`, `pipeline`, `rules`, `storage`)
 - `apps/macos/` — Native SwiftUI + AppKit app (`TimeCore` library, `TimeApp`, and `TimeCoreTests`)
-- `apps/windows/` — Unpackaged WinUI 3 tray app (`TimeApp`) that supervises `time.exe`
-- `apps/linux/` — GTK4 / libadwaita Control Plane (`time-linux`) and the GNOME Shell extension
+- `apps/desktop/` — Rust Control Plane for Linux and Windows (`time-desktop`, Slint). Sections: Overview, Day, Timer, Timeline, Reports, Categories, Rules & Privacy, Settings
+- `apps/linux/` — GNOME Shell extension and the Linux package script
+- `apps/windows/` — Windows package script. `TimeApp/` is the previous WinUI project and is not shipped
 - `scripts/build-macos-app.sh` — Builds the release Rust binary and signed `dist/Time.app` bundle (`--arch arm64|x86_64`)
-- `scripts/package-release.sh` — Builds a versioned CLI archive for one Rust target. On macOS it also builds `Time.app`. On Windows, `apps/windows/package.sh` publishes the tray app and writes `dist/Time-<version>-windows-x86_64.zip`. On Linux, `apps/linux/package.sh` packs `time-linux` and the daemon into `dist/Time-<version>-linux-<arch>.tar.gz`.
+- `scripts/package-release.sh` — Builds a versioned CLI archive for one Rust target. On macOS it also builds `Time.app`. On Windows, `apps/windows/package.sh` writes `dist/Time-<version>-windows-x86_64.zip` containing `time-desktop.exe` and `time.exe`. On Linux, `apps/linux/package.sh` packs `time-desktop`, the daemon, and the Shell extension into `dist/Time-<version>-linux-<arch>.tar.gz`.
 
 ### Build from Source
 
@@ -104,8 +106,8 @@ cargo test
 # Swift TimeCore unit tests (macOS)
 swift test --package-path apps/macos
 
-# Linux Control Plane library tests (no display). The ui feature needs GTK4 and libadwaita.
-cargo test --manifest-path apps/linux/Cargo.toml --no-default-features
+# Desktop Control Plane tests (Day engine, reports, paths). Compiles the Slint window; does not need a display.
+cargo test --manifest-path apps/desktop/Cargo.toml
 ```
 
 ### Continuous integration
@@ -117,7 +119,7 @@ Pull requests and merges to `main` run `cargo fmt`, Clippy, Rust tests, and the 
 | macOS Apple silicon (`aarch64-apple-darwin`) | `time` CLI and `Time.app` |
 | macOS Intel (`x86_64-apple-darwin`) | `time` CLI and `Time.app` |
 | Linux x86_64 and arm64 | `time` CLI and `Time-<version>-linux-<arch>.tar.gz` |
-| Windows x86_64 | `time` CLI and `Time-<version>-windows-x86_64.zip` (tray app + daemon) |
+| Windows x86_64 | `time` CLI and `Time-<version>-windows-x86_64.zip` (`time-desktop.exe` + `time.exe`) |
 
 ```bash
 bash scripts/package-release.sh x86_64-unknown-linux-gnu

@@ -1,4 +1,4 @@
-# Seed Catalog v1 — Canonical Categories, macOS Apps, Web Hints & Privacy Rules
+# Seed Catalog v1 — Canonical Categories, macOS / Linux / Windows Apps, Web Hints & Privacy Rules
 # Embedded via include_str! (~6 KB). Tab-separated: zero runtime parser overhead.
 
 [categories]
@@ -291,6 +291,80 @@ Media & Entertainment	55	bundle_id	exact	org.videolan.VLC.desktop
 Design & Graphics	55	bundle_id	exact	org.gimp.GIMP.desktop
 System & Utilities	55	bundle_id	exact	org.gnome.Nautilus.desktop
 System & Utilities	55	bundle_id	exact	org.kde.dolphin.desktop
+
+# --- Priority 50: Windows exe names and AppUserModelIDs. Exact bundle_id, below Linux 55 and macOS 60. ---
+Software Development	50	bundle_id	exact	Code.exe
+Software Development	50	bundle_id	exact	VSCodium.exe
+Software Development	50	bundle_id	exact	Cursor.exe
+Software Development	50	bundle_id	exact	idea64.exe
+Software Development	50	bundle_id	exact	webstorm64.exe
+Software Development	50	bundle_id	exact	pycharm64.exe
+Software Development	50	bundle_id	exact	goland64.exe
+Software Development	50	bundle_id	exact	rider64.exe
+Software Development	50	bundle_id	exact	WindowsTerminal.exe
+Software Development	50	bundle_id	exact	wt.exe
+Software Development	50	bundle_id	exact	alacritty.exe
+Software Development	50	bundle_id	exact	kitty.exe
+Software Development	50	bundle_id	exact	Warp.exe
+Software Development	50	bundle_id	exact	zed.exe
+Software Development	50	bundle_id	exact	sublime_text.exe
+Software Development	50	bundle_id	exact	Docker Desktop.exe
+Software Development	50	bundle_id	exact	Postman.exe
+Software Development	50	bundle_id	exact	dbeaver.exe
+Software Development	50	bundle_id	exact	TablePlus.exe
+Software Development	50	bundle_id	exact	GitHubDesktop.exe
+Software Development	50	bundle_id	exact	Microsoft.WindowsTerminal_8wekyb3d8bbwe!App
+Design & Graphics	50	bundle_id	exact	Figma.exe
+Design & Graphics	50	bundle_id	exact	Photoshop.exe
+Design & Graphics	50	bundle_id	exact	Illustrator.exe
+Design & Graphics	50	bundle_id	exact	blender.exe
+Design & Graphics	50	bundle_id	exact	gimp.exe
+Design & Graphics	50	bundle_id	exact	inkscape.exe
+Video & Audio Production	50	bundle_id	exact	obs64.exe
+Video & Audio Production	50	bundle_id	exact	audacity.exe
+Video & Audio Production	50	bundle_id	exact	Resolve.exe
+Video & Audio Production	50	bundle_id	exact	Adobe Premiere Pro.exe
+Documents & Office	50	bundle_id	exact	WINWORD.EXE
+Documents & Office	50	bundle_id	exact	EXCEL.EXE
+Documents & Office	50	bundle_id	exact	POWERPNT.EXE
+Documents & Office	50	bundle_id	exact	soffice.exe
+Documents & Office	50	bundle_id	exact	Microsoft.Office.WINWORD.EXE.15
+Documents & Office	50	bundle_id	exact	Microsoft.Office.EXCEL.EXE.15
+Documents & Office	50	bundle_id	exact	Microsoft.Office.POWERPNT.EXE.15
+Notes & Knowledge	50	bundle_id	exact	Obsidian.exe
+Notes & Knowledge	50	bundle_id	exact	Notion.exe
+Notes & Knowledge	50	bundle_id	exact	ONENOTE.EXE
+Notes & Knowledge	50	bundle_id	exact	Joplin.exe
+Tasks & Planning	50	bundle_id	exact	Todoist.exe
+Email & Calendar	50	bundle_id	exact	OUTLOOK.EXE
+Email & Calendar	50	bundle_id	exact	thunderbird.exe
+Email & Calendar	50	bundle_id	exact	Microsoft.Office.OUTLOOK.EXE.15
+Communication & Chat	50	bundle_id	exact	slack.exe
+Communication & Chat	50	bundle_id	exact	Teams.exe
+Communication & Chat	50	bundle_id	exact	ms-teams.exe
+Communication & Chat	50	bundle_id	exact	Discord.exe
+Communication & Chat	50	bundle_id	exact	WhatsApp.exe
+Communication & Chat	50	bundle_id	exact	Telegram.exe
+Communication & Chat	50	bundle_id	exact	Signal.exe
+Communication & Chat	50	bundle_id	exact	com.squirrel.slack.slack
+Meetings & Calls	50	bundle_id	exact	Zoom.exe
+Browsers & Web	50	bundle_id	exact	chrome.exe
+Browsers & Web	50	bundle_id	exact	msedge.exe
+Browsers & Web	50	bundle_id	exact	firefox.exe
+Browsers & Web	50	bundle_id	exact	brave.exe
+Browsers & Web	50	bundle_id	exact	Chrome
+Browsers & Web	50	bundle_id	exact	MSEdge
+Browsers & Web	50	bundle_id	exact	Firefox
+Media & Entertainment	50	bundle_id	exact	Spotify.exe
+Media & Entertainment	50	bundle_id	exact	vlc.exe
+Games	50	bundle_id	exact	steam.exe
+System & Utilities	50	bundle_id	exact	explorer.exe
+System & Utilities	50	bundle_id	exact	SystemSettings.exe
+System & Utilities	50	bundle_id	exact	1Password.exe
+System & Utilities	50	bundle_id	exact	KeePassXC.exe
+System & Utilities	50	bundle_id	exact	Bitwarden.exe
+AI & Assistants	50	bundle_id	exact	ChatGPT.exe
+AI & Assistants	50	bundle_id	exact	Claude.exe
 
 [privacy]
 redact_title	app_name	contains	1Password

@@ -4,7 +4,7 @@ Instructions for AI coding agents working in the **Time** repository.
 
 ## Project Overview
 
-**Time** is a local-first, privacy-by-design time tracker built in Rust (inspired by RescueTime). It runs as a background daemon, stores activity spans in local SQLite, and serves data over a secure local REST API for external frontends and the CLI. Release 1 targets **macOS**. Windows ships a tray app and collector; the Windows Control Plane is later.
+**Time** is a local-first, privacy-by-design time tracker built in Rust (inspired by RescueTime). It runs as a background daemon, stores activity spans in local SQLite, and serves data over a secure local REST API for external frontends and the CLI. Release 1 targets **macOS**. Linux and Windows share one Rust Control Plane (`apps/desktop`, Slint, binary `time-desktop`) with the same eight sections as the macOS window, including Day. The Windows zip is that binary plus `time.exe`.
 
 Read these baseline documents before making architectural or feature changes:
 - [PRODUCT.md](PRODUCT.md) — Product vision, principles, performance targets, and release roadmap.

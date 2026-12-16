@@ -8,8 +8,8 @@
 # build Time.app via scripts/build-macos-app.sh.
 #
 # An executable platform hook runs after the CLI archive when present:
-#   apps/windows/package.sh  — WinUI tray app (Time-<version>-windows-x86_64.zip)
-#   apps/linux/package.sh
+#   apps/windows/package.sh  — Rust Control Plane + time.exe (Time-<version>-windows-x86_64.zip)
+#   apps/linux/package.sh    — Rust Control Plane + daemon + GNOME extension
 #   apps/macos/package.sh
 # The hook receives TARGET, VERSION, and DIST_DIR in the environment and runs
 # after the CLI archive (and, on macOS, after Time.app) is produced.

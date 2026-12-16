@@ -82,6 +82,9 @@ jobs:
                   src/collector/macos.rs)
                     rust=true; macos=true
                     ;;
+                  apps/desktop/*)
+                    rust=true; linux=true; windows=true
+                    ;;
                   apps/linux/*|src/collector/linux.rs)
                     rust=true; linux=true
                     ;;
@@ -134,8 +137,8 @@ jobs:
           components: rustfmt
       - name: Check formatting
         run: cargo fmt --check
-      - name: Check Linux app formatting
-        run: cargo fmt --manifest-path apps/linux/Cargo.toml --check
+      - name: Check desktop app formatting
+        run: cargo fmt --manifest-path apps/desktop/Cargo.toml --check
 
   test:
     name: Test (${{ matrix.os }})
@@ -161,15 +164,12 @@ jobs:
       - name: Test
         if: needs.changes.outputs.rust == 'true'
         run: cargo test --locked
-      - name: Install GTK
-        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev
-      - name: Clippy Linux app
-        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
-        run: cargo clippy --manifest-path apps/linux/Cargo.toml --all-targets --features ui --locked -- -D warnings
-      - name: Test Linux app
-        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
-        run: cargo test --manifest-path apps/linux/Cargo.toml --features ui --locked
+      - name: Clippy desktop app
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo clippy --manifest-path apps/desktop/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Test desktop app
+        if: needs.changes.outputs.rust == 'true'
+        run: cargo test --manifest-path apps/desktop/Cargo.toml --locked
       - name: Swift tests
         if: runner.os == 'macOS' && needs.changes.outputs.swift == 'true'
         run: swift test --package-path apps/macos
@@ -234,13 +234,12 @@ jobs:
             target: aarch64-apple-darwin
           - os: macos-latest
             target: x86_64-apple-darwin
-          # Linux CLI. aarch64 is included so arm desktop/server packages already flow
-          # through the same script when the Linux app lands.
+          # Linux CLI and the Rust Control Plane. aarch64 uses the same package script.
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
-          # Windows CLI. Add windows-11-arm / aarch64-pc-windows-msvc here when needed.
+          # Windows CLI and Rust Control Plane. Add windows-11-arm / aarch64-pc-windows-msvc here when needed.
           - os: windows-latest
             target: x86_64-pc-windows-msvc
     steps:
@@ -251,14 +250,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-      - name: Set up .NET 8
-        if: runner.os == 'Windows'
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 8.0.x
-      - name: Install GTK
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev
       - name: Package
         shell: bash
         run: bash scripts/package-release.sh "${{ matrix.target }}"

@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Time consists of a lightweight Rust tracking daemon/CLI (`time`), a native macOS menu bar application (`Time.app` / `TimeApp`), an unpackaged Windows tray app (`apps/windows/TimeApp`), and a Linux GTK Control Plane (`apps/linux`, binary `time-linux`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`). The Windows tray app does the same with `time.exe --data-dir %LOCALAPPDATA%\time daemon` and `CreateNoWindow`, and stops only the child it spawned. The Linux app probes `GET /api/v1/health` and, on failure, spawns `time --data-dir $XDG_DATA_HOME/time daemon`. Quit stops only that child.
+Time consists of a lightweight Rust tracking daemon/CLI (`time`), a native macOS menu bar application (`Time.app` / `TimeApp`), and one Rust Control Plane for Linux and Windows (`apps/desktop`, binary `time-desktop`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`). The desktop app does the same: on Windows it runs `time.exe --data-dir %LOCALAPPDATA%\time daemon` with `CREATE_NO_WINDOW`, and on Linux `time --data-dir $XDG_DATA_HOME/time daemon`. Quit stops only the child that process spawned.
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,7 @@ flowchart LR
     Pipeline --> Storage["Storage Facade (SQLite WAL v3 + Privacy Rule Cache)"]
     Storage --> Analytics["Analytics & CompiledRuleSet"]
     Analytics --> API["Thin HTTP Adapter (127.0.0.1) / CLI"]
-    API --> Consumers["Time.app, the Windows tray app, and time-linux"]
+    API --> Consumers["Time.app and time-desktop"]
 ```
 
 ---
@@ -19,7 +19,7 @@ flowchart LR
 
 - **Daemon, Analytics & API (Rust)**: `tokio`, `axum` + `tower-http` (CORS, timeouts), `rusqlite` (bundled SQLite, WAL mode), `serde` + `toml`, `tracing`, `clap`, `thiserror`, `anyhow`, `regex` (pre-compiled in `CompiledRuleSet`), and direct C/ObjC FFI (`CoreGraphics`, `ApplicationServices`, `AppKit`, `CoreFoundation`) isolated behind `PlatformWatcher`.
 - **Native macOS UI & Core (Swift)**: `TimeCore` pure Swift library (`Models`, `SpanQueryFilter`, `ReportEngine`, `DaemonClient` protocol seam) + `TimeCoreTests` (`XCTest`), and `TimeApp` SwiftUI + AppKit (`macOS 13+`, `MenuBarExtra` with `LSUIElement = true`), `LocalDaemonRuntime` (single persistent `URLSession` + `Process` supervision), `WebKit` (`WKWebView` PDF report rendering & SVG icon rasterization), and native `NSSavePanel` exports.
-- **Windows tray (WinUI 3, unpackaged)**: `net8.0-windows10.0.19041.0`, `WindowsPackageType=None`, Windows App SDK from NuGet. `Shell_NotifyIconW` owns the tray icon. The flyout calls the same `/api/v1/health`, `/status`, `/summary`, `/categories`, and `/timer/*` routes. There is no MSIX package.
+- **Linux and Windows Control Plane (Rust + Slint)**: `apps/desktop` is a separate Cargo project (`time-desktop`) so the daemon crate does not link a UI toolkit. Slint's software renderer draws the window. The Slint royalty-free desktop license applies; About shows the `AboutSlint` widget. The window does not link GTK or .NET. Linux also builds a status-notifier tray with `ksni`. Report rounding, span merge, and the Day timeline engine are plain Rust and are covered by `cargo test --manifest-path apps/desktop/Cargo.toml`.
 
 ---
 
@@ -49,28 +49,30 @@ src/
 ├── storage/
 │   ├── mod.rs         # Storage facade + write-invalidated privacy rule cache
 │   ├── migrations.rs  # SQLite WAL setup & v1–v3 migrations
-│   ├── seed.rs        # Embedded 16-category macOS seed catalog loader
+│   ├── seed.rs        # Embedded 16-category seed catalog loader
 │   ├── spans.rs       # ActivitySpan persistence & range queries
 │   ├── rules.rs       # Category, categorization rule, & privacy rule CRUD
 │   ├── manual_entries.rs # Manual timer & entry state transitions
-│   └── seed_catalog.tsv # Embedded 16-category macOS seed catalog (include_str!)
+│   └── seed_catalog.tsv # macOS bundle ids (60), Linux desktop ids (55), Windows exe/AUMID (50)
 ├── rules/             # Category & productivity rule matching + pre-persistence privacy
 └── api/               # Axum router, bearer auth middleware, CORS, thin v1 handlers
 
 apps/
 ├── macos/
-│   ├── Sources/TimeCore/     # Pure Swift domain models, ReportEngine, SpanQueryFilter, DaemonClient seam
+│   ├── Sources/TimeCore/     # Pure Swift domain models, ReportEngine, DayTimelineEngine, DaemonClient seam
 │   ├── Sources/TimeApp/      # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
 │   └── Tests/TimeCoreTests/  # XCTest unit suite for TimeCore
-├── linux/                    # GTK4 / libadwaita Control Plane (separate Cargo project)
-│   ├── src/                  # API client, span merge, report math, and the ui feature
+├── desktop/                  # Shared Linux and Windows Control Plane (Slint)
+│   ├── src/                  # API client, span merge, report math, Day engine, paths, window
+│   └── ui/app.slint          # Overview, Day, Timer, Timeline, Reports, Categories, Rules, Settings
+├── linux/
 │   ├── gnome-extension/      # Publishes the focused window on com.time.tracker.Shell
-│   └── package.sh            # Packs time-linux and the daemon into Time-<version>-linux-<arch>.tar.gz
+│   └── package.sh            # Packs time-desktop, time, and the extension into Time-<version>-linux-<arch>.tar.gz
 └── windows/
-    ├── TimeApp/              # Unpackaged WinUI 3 tray app
-    └── package.sh            # Publishes TimeApp and zips it with time.exe
+    ├── TimeApp/              # Previous WinUI 3 project, kept in tree, not packaged
+    └── package.sh            # Zips time-desktop.exe and time.exe only
 scripts/build-macos-app.sh    # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
-scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app; Windows and Linux run their package.sh hooks
+scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app; Windows and Linux then pack time-desktop
 ```
 
 **Platform Isolation Rule**: macOS frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) stay in `src/collector/macos.rs`. Win32 (`GetForegroundWindow`, process image, `WTSQuerySessionInformationW`, `SHGetPropertyStoreForWindow`, version resources) stays in `src/collector/windows.rs`. X11 (`x11rb`), Wayland (`wayland-client`), and D-Bus (`zbus`) stay in `src/collector/linux.rs`. Desktop-id parsing in `linux_identity.rs` compiles on every OS. All three sit behind `PlatformWatcher`, so the pipeline, storage, and API do not see OS types.
@@ -187,8 +189,8 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 - **Elevated apps**: if `OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)` fails, the sample keeps the window title and uses a fallback app name. It does not panic.
 - **Idle and lock**: idle comes from `GetLastInputInfo` (tick wrap handled). Lock comes from `WTSQuerySessionInformationW` session flags, with `LockApp.exe` / `LogonUI.exe` as a fallback.
 - **Permissions**: `check_permissions` reports whether an interactive desktop is visible. Windows has no Accessibility prompt.
-- **Autostart**: `time start --install-autostart` writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Time.cmd`, a hidden PowerShell launch of `time.exe --data-dir <data> daemon`. The tray's **Run at login** writes a separate `TimeApp.cmd`.
-- **Tray supervision**: on launch the app probes `GET /api/v1/health`. If that fails, it starts the `time.exe` beside `TimeApp.exe` with `CreateNoWindow`. Quit stops only that child. The bearer token is read from `%LOCALAPPDATA%\time\api_token`.
+- **Autostart**: `time start --install-autostart` writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Time.cmd`, a hidden PowerShell launch of `time.exe --data-dir <data> daemon`. The Control Plane's **Run app at login** writes a separate `TimeDesktop.cmd` that starts `time-desktop.exe`.
+- **Supervision**: on launch the app probes `GET /api/v1/health`. If that fails, it starts the `time.exe` beside `time-desktop.exe` with `CREATE_NO_WINDOW`. Quit stops only that child. The bearer token is read from `%LOCALAPPDATA%\time\api_token`. Window titles are shown in the window and are not written to info, warn, or error logs.
 
 ---
 
@@ -203,13 +205,13 @@ Sensing order:
 - **GNOME:** if `com.time.tracker.Shell` is owned, `GetFocus` returns the focused `app_id` and title. The extension lives in `apps/linux/gnome-extension/` (`time-tracker@time.local`). Shell upgrades can disable it; the watcher then falls through.
 - **Fallback:** the app name is `GNOME`, `KDE`, or `Linux`, the title is empty, and `accessibility_granted` is false. `permission_hint` names what is missing. Idle and lock still update.
 
-`bundle_id` is a `.desktop` id from `linux_identity::canonical_desktop_id`. The shared seed stays the macOS catalog. A Linux pack at priority 55 matches those desktop ids exactly, so it does not override macOS bundle-id rules at priority 60.
+`bundle_id` is a `.desktop` id from `linux_identity::canonical_desktop_id`. On Windows, `bundle_id` is the AppUserModelID or the exe file name. The seed catalog keeps macOS bundle ids at priority 60, Linux `.desktop` ids at 55, and Windows exe names plus common AUMIDs at 50. Those patterns are exact and do not repeat a macOS bundle id.
 
 Idle comes from Mutter `GetIdletime` (milliseconds), then `org.freedesktop.ScreenSaver.GetSessionIdleTime` (seconds). If neither answers, idle is `0` and the hint says so. Lock is logind `LockedHint` on the active session.
 
 The live `sample()` test is ignored unless an X11 or Wayland session is present. Default `cargo test` does not open a display.
 
-The Control Plane is a separate Cargo project so root `cargo test` does not link GTK. Report rounding, grouping, and span merge are tested with `cargo test --manifest-path apps/linux/Cargo.toml --no-default-features`. The `ui` feature builds the libadwaita window and the `ksni` tray.
+The Control Plane is `apps/desktop`, a separate Cargo project, so root `cargo test` does not compile Slint. Report rounding, grouping, span merge, Day blocks, and path helpers are tested with `cargo test --manifest-path apps/desktop/Cargo.toml`. The window lists Overview, Day, Timer, Timeline, Reports, Categories, Rules & Privacy, and Settings. Linux adds the `ksni` tray. Invoice export writes HTML and plain text under the data directory with `0600` on Unix. GTK print is not used.
 
 ---
 
