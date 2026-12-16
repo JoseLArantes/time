@@ -3,8 +3,10 @@
   "packages": {
     ".": {
       "changelog-path": "CHANGELOG.md",
+      "include-component-in-tag": false,
       "include-v-in-tag": true,
       "initial-version": "1.0.0",
+      "package-name": "time",
       "release-as": "1.0.0",
       "release-type": "rust"
     }

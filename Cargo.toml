@@ -1,5 +1,5 @@
 [package]
-name = "time-tracker"
+name = "time"
 version = "1.0.0"
 edition = "2021"
 authors = ["Jose Arantes <https://github.com/JoseLArantes>"]
