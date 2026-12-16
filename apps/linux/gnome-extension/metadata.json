@@ -1,0 +1,7 @@
+{
+  "uuid": "time-tracker@time.local",
+  "name": "Time",
+  "description": "Publishes the focused window to the Time daemon on com.time.tracker.Shell.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://github.com/JoseLArantes/time"
+}

@@ -1,5 +1,6 @@
 #[cfg(target_os = "linux")]
 pub mod linux;
+pub mod linux_identity;
 #[cfg(target_os = "macos")]
 pub mod macos;
 pub mod win_identity;

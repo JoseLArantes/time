@@ -2,7 +2,7 @@
 
 ## System Overview
 
-Time consists of a lightweight Rust tracking daemon/CLI (`time`), a native macOS menu bar application (`Time.app` / `TimeApp`), and an unpackaged Windows tray app (`apps/windows/TimeApp`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`). The Windows tray app does the same with `time.exe --data-dir %LOCALAPPDATA%\time daemon` and `CreateNoWindow`, and stops only the child it spawned.
+Time consists of a lightweight Rust tracking daemon/CLI (`time`), a native macOS menu bar application (`Time.app` / `TimeApp`), an unpackaged Windows tray app (`apps/windows/TimeApp`), and a Linux GTK Control Plane (`apps/linux`, binary `time-linux`). When launched from `Time.app`, the SwiftUI app auto-starts and supervises the bundled `Contents/MacOS/time daemon` directly as a child process via `LocalDaemonRuntime` (allowing macOS TCC Accessibility permissions to be inherited cleanly) and communicates over the local REST API (`127.0.0.1:5600`). The Windows tray app does the same with `time.exe --data-dir %LOCALAPPDATA%\time daemon` and `CreateNoWindow`, and stops only the child it spawned. The Linux app probes `GET /api/v1/health` and, on failure, spawns `time --data-dir $XDG_DATA_HOME/time daemon`. Quit stops only that child.
 
 ```mermaid
 flowchart LR
@@ -10,7 +10,7 @@ flowchart LR
     Pipeline --> Storage["Storage Facade (SQLite WAL v3 + Privacy Rule Cache)"]
     Storage --> Analytics["Analytics & CompiledRuleSet"]
     Analytics --> API["Thin HTTP Adapter (127.0.0.1) / CLI"]
-    API --> Consumers["Time.app and the Windows tray app"]
+    API --> Consumers["Time.app, the Windows tray app, and time-linux"]
 ```
 
 ---
@@ -37,7 +37,8 @@ src/
 ├── collector/
 │   ├── mod.rs         # PlatformWatcher trait & OS-agnostic ActivitySample
 │   ├── macos.rs       # macOS: CGWindowList, NSRunningApplication, HID idle, screen lock, AXUIElement
-│   ├── linux.rs       # Linux collector scaffold (X11/Wayland planned)
+│   ├── linux.rs       # Linux: X11 EWMH, Wayland foreign-toplevel, GNOME Shell bus, idle, lock
+│   ├── linux_identity.rs # Session kind, desktop ids, idle and lock conversions (every OS)
 │   ├── win_identity.rs # OS-independent Windows exe, idle, and lock helpers
 │   └── windows.rs     # Windows: foreground window, frame host, idle, session lock
 ├── config/            # Cross-platform config, defaults, 0700/0600 paths, token management
@@ -61,15 +62,18 @@ apps/
 │   ├── Sources/TimeCore/     # Pure Swift domain models, ReportEngine, SpanQueryFilter, DaemonClient seam
 │   ├── Sources/TimeApp/      # Native SwiftUI + AppKit menu bar app, Control Plane, & LocalDaemonRuntime
 │   └── Tests/TimeCoreTests/  # XCTest unit suite for TimeCore
-├── linux/                    # Planned Linux desktop app
+├── linux/                    # GTK4 / libadwaita Control Plane (separate Cargo project)
+│   ├── src/                  # API client, span merge, report math, and the ui feature
+│   ├── gnome-extension/      # Publishes the focused window on com.time.tracker.Shell
+│   └── package.sh            # Packs time-linux and the daemon into Time-<version>-linux-<arch>.tar.gz
 └── windows/
     ├── TimeApp/              # Unpackaged WinUI 3 tray app
     └── package.sh            # Publishes TimeApp and zips it with time.exe
 scripts/build-macos-app.sh    # Builds release Rust + Swift binaries, icons, & signed dist/Time.app
-scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app; Windows runs apps/windows/package.sh
+scripts/package-release.sh    # Versioned CLI archive for one Rust target; macOS also builds Time.app; Windows and Linux run their package.sh hooks
 ```
 
-**Platform Isolation Rule**: macOS frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) stay in `src/collector/macos.rs`. Win32 (`GetForegroundWindow`, process image, `WTSQuerySessionInformationW`, `SHGetPropertyStoreForWindow`, version resources) stays in `src/collector/windows.rs`. Both sit behind `PlatformWatcher`, so the pipeline, storage, and API do not see OS types.
+**Platform Isolation Rule**: macOS frameworks (`AppKit`/`NSWorkspace`, `CoreGraphics`, `ApplicationServices`/`AXUIElement`) stay in `src/collector/macos.rs`. Win32 (`GetForegroundWindow`, process image, `WTSQuerySessionInformationW`, `SHGetPropertyStoreForWindow`, version resources) stays in `src/collector/windows.rs`. X11 (`x11rb`), Wayland (`wayland-client`), and D-Bus (`zbus`) stay in `src/collector/linux.rs`. Desktop-id parsing in `linux_identity.rs` compiles on every OS. All three sit behind `PlatformWatcher`, so the pipeline, storage, and API do not see OS types.
 
 ---
 
@@ -185,6 +189,27 @@ All endpoints are served under `/api/v1` on `127.0.0.1:<port>`.
 - **Permissions**: `check_permissions` reports whether an interactive desktop is visible. Windows has no Accessibility prompt.
 - **Autostart**: `time start --install-autostart` writes `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Time.cmd`, a hidden PowerShell launch of `time.exe --data-dir <data> daemon`. The tray's **Run at login** writes a separate `TimeApp.cmd`.
 - **Tray supervision**: on launch the app probes `GET /api/v1/health`. If that fails, it starts the `time.exe` beside `TimeApp.exe` with `CreateNoWindow`. Quit stops only that child. The bearer token is read from `%LOCALAPPDATA%\time\api_token`.
+
+---
+
+## Linux sensing
+
+`LinuxWatcher::sample` runs every 5 seconds and keeps one X11 connection, one session bus, and one system bus. D-Bus calls run on a short-lived thread so the blocking client is not on the Tokio worker. Window titles are never logged. A destroyed X11 window keeps the last app name and clears the title for that tick.
+
+Sensing order:
+
+- **X11:** `_NET_ACTIVE_WINDOW`, `WM_CLASS`, then `_NET_WM_NAME` (UTF-8) with `WM_NAME` as the fallback.
+- **Wayland, wlroots family:** `wlr-foreign-toplevel-management` when the compositor advertises it. The focused toplevel's `app_id` and title are used.
+- **GNOME:** if `com.time.tracker.Shell` is owned, `GetFocus` returns the focused `app_id` and title. The extension lives in `apps/linux/gnome-extension/` (`time-tracker@time.local`). Shell upgrades can disable it; the watcher then falls through.
+- **Fallback:** the app name is `GNOME`, `KDE`, or `Linux`, the title is empty, and `accessibility_granted` is false. `permission_hint` names what is missing. Idle and lock still update.
+
+`bundle_id` is a `.desktop` id from `linux_identity::canonical_desktop_id`. The shared seed stays the macOS catalog. A Linux pack at priority 55 matches those desktop ids exactly, so it does not override macOS bundle-id rules at priority 60.
+
+Idle comes from Mutter `GetIdletime` (milliseconds), then `org.freedesktop.ScreenSaver.GetSessionIdleTime` (seconds). If neither answers, idle is `0` and the hint says so. Lock is logind `LockedHint` on the active session.
+
+The live `sample()` test is ignored unless an X11 or Wayland session is present. Default `cargo test` does not open a display.
+
+The Control Plane is a separate Cargo project so root `cargo test` does not link GTK. Report rounding, grouping, and span merge are tested with `cargo test --manifest-path apps/linux/Cargo.toml --no-default-features`. The `ui` feature builds the libadwaita window and the `ksni` tray.
 
 ---
 

@@ -17,6 +17,7 @@ Read these baseline documents before making architectural or feature changes:
 1. **Strict Platform Isolation**
    - All macOS-specific APIs (`NSWorkspace`, `CoreGraphics`, `AXUIElement`, `launchd` helpers) must live behind the `PlatformWatcher` trait inside `src/collector/`.
    - All Win32 APIs (`GetForegroundWindow`, `WTSQuerySessionInformationW`, property stores, version resources) must live in `src/collector/windows.rs` behind the same trait.
+   - X11, Wayland, and D-Bus calls stay in `src/collector/linux.rs`. Desktop-id and session helpers that do not touch a display live in `src/collector/linux_identity.rs` and compile on every OS.
    - Never leak OS-specific types into `pipeline`, `storage`, `rules`, or `api`.
 
 2. **Minimal `unsafe` Surface**

@@ -83,9 +83,9 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 - Optional media/call-aware idle suppression (e.g., avoid marking video calls or presentations as AFK).
 - Interactive OpenAPI documentation.
 
-### Release 3 — Cross-Platform & Ecosystem (`Windows tray shipped`)
+### Release 3 — Cross-Platform & Ecosystem (`Windows tray and Linux Control Plane shipped`)
 - Windows collector and unpackaged tray app (`apps/windows/`). The Windows Control Plane remains later.
-- Linux (Wayland & X11) collector behind the shared `PlatformWatcher` trait (`src/collector/linux.rs`) and a desktop app under `apps/linux/`.
+- Linux collector (`src/collector/linux.rs`) and the GTK Control Plane (`apps/linux/`) are shipped. X11, wlroots foreign-toplevel, and the GNOME Shell extension supply the focused window, with an app-level fallback when none of them answer.
 - Windows categorization rules for exe names and AppUserModelIDs (the seed catalog is still macOS bundle IDs).
 - IDE / Git repository / project-level context detection.
 - Optional end-to-end encrypted sync between user-owned devices.
@@ -95,5 +95,5 @@ Release 1 for **macOS** is implemented and bundled as **`dist/Time.app`** (`~8.7
 ## Release 1 Non-Goals
 
 - Cloud sync, user accounts, or hosted dashboards.
-- Linux desktop app, and the Windows Control Plane.
+- Windows Control Plane.
 - AI/LLM-based automatic categorization.

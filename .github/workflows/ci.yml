@@ -134,6 +134,8 @@ jobs:
           components: rustfmt
       - name: Check formatting
         run: cargo fmt --check
+      - name: Check Linux app formatting
+        run: cargo fmt --manifest-path apps/linux/Cargo.toml --check
 
   test:
     name: Test (${{ matrix.os }})
@@ -159,6 +161,15 @@ jobs:
       - name: Test
         if: needs.changes.outputs.rust == 'true'
         run: cargo test --locked
+      - name: Install GTK
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev
+      - name: Clippy Linux app
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
+        run: cargo clippy --manifest-path apps/linux/Cargo.toml --all-targets --features ui --locked -- -D warnings
+      - name: Test Linux app
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
+        run: cargo test --manifest-path apps/linux/Cargo.toml --features ui --locked
       - name: Swift tests
         if: runner.os == 'macOS' && needs.changes.outputs.swift == 'true'
         run: swift test --package-path apps/macos
@@ -245,6 +256,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Install GTK
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libgtk-4-dev libadwaita-1-dev libdbus-1-dev
       - name: Package
         shell: bash
         run: bash scripts/package-release.sh "${{ matrix.target }}"

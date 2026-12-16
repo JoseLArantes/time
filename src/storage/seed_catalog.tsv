@@ -277,6 +277,21 @@ AI & Assistants	45	app_name	contains	LM Studio
 AI & Assistants	45	app_name	contains	Ollama
 AI & Assistants	45	app_name	contains	Perplexity
 
+# --- Priority 55: Linux .desktop ids. Exact bundle_id, so they do not match macOS bundle ids. ---
+Browsers & Web	55	bundle_id	exact	google-chrome.desktop
+Browsers & Web	55	bundle_id	exact	org.mozilla.firefox.desktop
+Software Development	55	bundle_id	exact	code.desktop
+Software Development	55	bundle_id	exact	docker-desktop.desktop
+Software Development	55	bundle_id	exact	org.gnome.Terminal.desktop
+Communication & Chat	55	bundle_id	exact	slack.desktop
+Meetings & Calls	55	bundle_id	exact	zoom.desktop
+Notes & Knowledge	55	bundle_id	exact	md.obsidian.desktop
+Media & Entertainment	55	bundle_id	exact	spotify.desktop
+Media & Entertainment	55	bundle_id	exact	org.videolan.VLC.desktop
+Design & Graphics	55	bundle_id	exact	org.gimp.GIMP.desktop
+System & Utilities	55	bundle_id	exact	org.gnome.Nautilus.desktop
+System & Utilities	55	bundle_id	exact	org.kde.dolphin.desktop
+
 [privacy]
 redact_title	app_name	contains	1Password
 redact_title	app_name	contains	KeePassXC

@@ -32,4 +32,5 @@ apps/macos/.build/
 apps/macos/.swiftpm/
 apps/windows/TimeApp/bin/
 apps/windows/TimeApp/obj/
+apps/linux/target/
 /dist/

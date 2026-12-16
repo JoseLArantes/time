@@ -71,6 +71,12 @@ fn seed_catalog_loads_all_categories_and_is_idempotent() {
     assert_eq!(cats.len(), 16);
     assert!(rules.len() >= 150);
     assert!(priv_rules.len() >= 6);
+    assert!(rules
+        .iter()
+        .any(|rule| rule.pattern == "com.microsoft.VSCode"));
+    assert!(rules
+        .iter()
+        .any(|rule| rule.pattern == "google-chrome.desktop" && rule.priority == 55));
 
     // Re-applying seed catalog should not duplicate categories or rules
     storage
