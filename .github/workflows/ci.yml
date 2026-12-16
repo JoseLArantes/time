@@ -253,7 +253,7 @@ jobs:
           key: ${{ matrix.target }}
       - name: Set up .NET 8
         if: runner.os == 'Windows'
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
       - name: Install GTK
