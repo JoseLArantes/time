@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.1.0](https://github.com/JoseLArantes/time/compare/v1.0.0...v1.1.0) (2026-12-17)
+
+
+### Features
+
+* **desktop:** unify Windows and Linux Control Plane in Rust/Slint app ([fb6b877](https://github.com/JoseLArantes/time/commit/fb6b87738e143db8cabaaba417ba573567427430))
+* **macos:** add Day timeline section with smart focus chunks and hourly view ([3191b7b](https://github.com/JoseLArantes/time/commit/3191b7bb2aacd72e4a46e18adf6a673d3dc972be))
+
+
+### Bug Fixes
+
+* **desktop:** enable Slint backend-default, install Linux deps in CI, and fix clippy warnings ([0adb48c](https://github.com/JoseLArantes/time/commit/0adb48cb2e51bd3fd5b951602986cdce3619fbd2))
+* **desktop:** resolve clippy warnings in paths ([876f19b](https://github.com/JoseLArantes/time/commit/876f19b2f80002fd221f0f570366170d095047ae))
+
 ## [1.0.0](https://github.com/JoseLArantes/time/compare/v1.0.0...v1.0.0) (2026-12-16)
 
 
