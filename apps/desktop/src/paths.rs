@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -13,7 +12,7 @@ pub fn data_dir() -> PathBuf {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
             return windows_data_dir(Path::new(&local));
         }
-        return PathBuf::from("time");
+        PathBuf::from("time")
     }
     #[cfg(not(windows))]
     {
@@ -93,7 +92,7 @@ fn hide_console(command: &mut Command) {
 pub fn autostart_dir() -> PathBuf {
     #[cfg(windows)]
     {
-        return windows_startup_dir();
+        windows_startup_dir()
     }
     #[cfg(not(windows))]
     {
@@ -194,13 +193,13 @@ pub fn app_autostart_enabled() -> bool {
 pub fn daemon_autostart_enabled() -> bool {
     #[cfg(target_os = "linux")]
     {
-        return Command::new("systemctl")
+        Command::new("systemctl")
             .args(["--user", "is-enabled", "time.service"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .map(|status| status.success())
-            .unwrap_or(false);
+            .unwrap_or(false)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -222,6 +221,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
     #[cfg(unix)]
     {
+        use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let mut file = fs::OpenOptions::new()
             .create(true)
