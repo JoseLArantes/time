@@ -129,6 +129,7 @@ pub fn windows_startup_dir_from(app_data: &Path) -> PathBuf {
         .join("Startup")
 }
 
+#[cfg(windows)]
 fn windows_startup_dir() -> PathBuf {
     if let Some(app_data) = std::env::var_os("APPDATA") {
         return windows_startup_dir_from(Path::new(&app_data));

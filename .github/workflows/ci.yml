@@ -158,6 +158,9 @@ jobs:
           components: clippy
       - uses: Swatinem/rust-cache@v2
         if: needs.changes.outputs.rust == 'true'
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux' && needs.changes.outputs.rust == 'true'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libfontconfig1-dev libdbus-1-dev
       - name: Clippy
         if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --all-targets --locked -- -D warnings
@@ -250,6 +253,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      - name: Install Linux desktop libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y pkg-config libfontconfig1-dev libdbus-1-dev
       - name: Package
         shell: bash
         run: bash scripts/package-release.sh "${{ matrix.target }}"

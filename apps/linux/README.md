@@ -6,6 +6,8 @@ Slint draws the window with its software renderer. The archive does not vendor G
 
 ## Build
 
+The Linux build needs `pkg-config`, `libfontconfig1-dev`, and `libdbus-1-dev`.
+
 ```bash
 cargo build --manifest-path apps/desktop/Cargo.toml --release
 cargo test --manifest-path apps/desktop/Cargo.toml

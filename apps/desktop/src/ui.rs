@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::TimeZone;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::api::{self, Category, ManualEntry};
@@ -21,8 +22,11 @@ const RULE_MATCHES: [&str; 3] = ["contains", "exact", "regex"];
 const RULE_ACTIONS: [&str; 2] = ["ignore", "redact_title"];
 
 enum UiEvent {
+    #[cfg(target_os = "linux")]
     Show,
+    #[cfg(target_os = "linux")]
     StartDaemon,
+    #[cfg(target_os = "linux")]
     Quit,
     Data(Box<Snapshot>),
 }
@@ -127,6 +131,7 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     spawn_tray(app.tx.clone());
 
+    #[cfg(target_os = "linux")]
     let events = ui.as_weak();
     let event_app = Rc::clone(&app);
     let event_timer = slint::Timer::default();
@@ -134,15 +139,17 @@ pub fn run() {
         slint::TimerMode::Repeated,
         Duration::from_millis(200),
         move || {
-            let Some(window) = events.upgrade() else {
-                return;
-            };
             while let Ok(event) = rx.try_recv() {
                 match event {
+                    #[cfg(target_os = "linux")]
                     UiEvent::Show => {
-                        let _ = window.window().show();
+                        if let Some(window) = events.upgrade() {
+                            let _ = window.window().show();
+                        }
                     }
+                    #[cfg(target_os = "linux")]
                     UiEvent::StartDaemon => ensure_daemon(&event_app.supervisor),
+                    #[cfg(target_os = "linux")]
                     UiEvent::Quit => quit_app(&event_app),
                     UiEvent::Data(snapshot) => apply(&event_app, *snapshot),
                 }
@@ -624,10 +631,10 @@ fn paint_report(app: &App) -> bool {
 }
 
 fn export_invoice(app: &App, html: bool) {
-    if app.invoice_html.borrow().is_empty() || app.invoice_plain.borrow().is_empty() {
-        if !paint_report(app) {
-            return;
-        }
+    if (app.invoice_html.borrow().is_empty() || app.invoice_plain.borrow().is_empty())
+        && !paint_report(app)
+    {
+        return;
     }
     let name = if html { "invoice.html" } else { "invoice.txt" };
     let path = paths::data_dir().join(name);

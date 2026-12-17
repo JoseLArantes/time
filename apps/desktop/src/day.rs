@@ -711,7 +711,7 @@ fn aggregate_apps(spans: &[TimelineEntry]) -> Vec<DayAppSlice> {
             span_count: acc.span_count,
         })
         .collect();
-    slices.sort_by(|left, right| right.duration_secs.cmp(&left.duration_secs));
+    slices.sort_by_key(|slice| std::cmp::Reverse(slice.duration_secs));
     slices
 }
 

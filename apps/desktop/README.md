@@ -22,6 +22,12 @@ Day (Smart Chunks and Hourly) follows `apps/macos/Sources/TimeCore/DayTimelineEn
 
 Windows data lives in `%LOCALAPPDATA%\time`. Linux data lives in `$XDG_DATA_HOME/time`. The token file is `api_token`. The daemon file next to the app is `time.exe` on Windows and `time` elsewhere.
 
+Linux builds link fontconfig and, for the tray, libdbus. Install the dev packages first:
+
+```bash
+sudo apt-get install pkg-config libfontconfig1-dev libdbus-1-dev
+```
+
 ```bash
 cargo test --manifest-path apps/desktop/Cargo.toml
 cargo build --manifest-path apps/desktop/Cargo.toml --release

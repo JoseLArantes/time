@@ -3,7 +3,6 @@ import {
     Button,
     CheckBox,
     ComboBox,
-    Dialog,
     HorizontalBox,
     LineEdit,
     ScrollView,
@@ -122,37 +121,44 @@ export component MainWindow inherits Window {
     callback daemon-autostart-changed();
     callback quit();
 
-    about-dialog := Dialog {
-        title: "About Time";
-        VerticalBox {
-            Text {
-                text: "Time keeps activity on this computer.";
-                wrap: word-wrap;
+    about := PopupWindow {
+        close-policy: PopupClosePolicy.no-auto-close;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 360px;
+        Rectangle {
+            background: #11141B;
+            border-radius: 8px;
+            VerticalBox {
+                padding: 16px;
+                spacing: 8px;
+                Heading { text: "About Time"; }
+                Body { text: "Time keeps activity on this computer."; }
+                AboutSlint {}
+                Button {
+                    text: "Close";
+                    clicked => { about.close(); }
+                }
             }
-            AboutSlint {}
+        }
+    }
+
+    MenuBar {
+        Menu {
+            title: "Time";
+            MenuItem {
+                title: "About";
+                activated => { about.show(); }
+            }
+            MenuItem {
+                title: "Quit";
+                activated => { root.quit(); }
+            }
         }
     }
 
     VerticalLayout {
         spacing: 0px;
-
-        MenuBar {
-            Menu {
-                title: "Time";
-                MenuItem {
-                    title: "About";
-                    activated => {
-                        about-dialog.show();
-                    }
-                }
-                MenuItem {
-                    title: "Quit";
-                    activated => {
-                        root.quit();
-                    }
-                }
-            }
-        }
 
         HorizontalBox {
             padding: 12px;
@@ -440,7 +446,7 @@ export component MainWindow inherits Window {
                         HorizontalBox {
                             Button {
                                 text: "About";
-                                clicked => { about-dialog.show(); }
+                                clicked => { about.show(); }
                             }
                             Button {
                                 text: "Quit";
